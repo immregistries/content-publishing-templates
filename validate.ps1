@@ -26,7 +26,7 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 # VERSION, the newest entry in process-releases.json, and the newest CHANGELOG
-# heading must agree, and every upgrade impact must be rebuild, config, or content.
+# heading must agree, and every upgrade impact must be none, rebuild, config, or content.
 & $python.Source (Join-Path $tools 'process_release.py')
 if ($LASTEXITCODE -ne 0) {
     throw "VERSION, process-releases.json, and CHANGELOG.md disagree."

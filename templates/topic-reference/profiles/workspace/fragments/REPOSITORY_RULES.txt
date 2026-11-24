@@ -6,6 +6,6 @@
   in the folder are working material: list them in `sources/README.md` and
   write reviewed prose in `content/`.
 - Do not copy material from this workspace to public places, including the
-  shared templates under `process/`.
+  shared templates under `process/` or `_process/`.
 - Do not place credentials, personal health information, or contact lists in
   `content/`.

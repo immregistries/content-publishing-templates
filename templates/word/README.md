@@ -6,7 +6,9 @@ page setup.
 
 ## Use in a project
 
-In the project's `_quarto.yml`:
+In the project's `_quarto.yml`, or for a Topic Reference in the
+`_quarto-process.yml` profile its `build.ps1` writes, with the path to the
+shared templates it found:
 
 ```yaml
 format:
@@ -20,7 +22,8 @@ the top of a Topic Reference's Executive Summary.
 ## Topic Reference filter
 
 `topic-reference.lua` makes the Word document match the web guide. A Topic
-Reference lists it under the docx format in `_quarto.yml`:
+Reference's `build.ps1` lists it under the docx format in
+`_quarto-process.yml`:
 
 ```yaml
 format:
@@ -38,7 +41,7 @@ yet decided as a full-width row. The current version comes from the
 `change-version` metadata, which `build.ps1` passes:
 
 ```powershell
-$changeVersion = & $python.Source .\process\tools\change_markers.py --current-version
+$changeVersion = & $python.Source "$process/tools/change_markers.py" --current-version
 & $quarto.Source render -M "change-version:$changeVersion"
 ```
 
@@ -49,7 +52,7 @@ Pandoc cannot assign a table style, so after `quarto render` the project's
 `build.ps1` applies the template's AIRA 2 table style to every table:
 
 ```powershell
-& $python.Source .\process\tools\apply_word_table_style.py .\output\<Document>.docx
+& $python.Source "$process/tools/apply_word_table_style.py" .\output\<Document>.docx
 ```
 
 ## Changing the template

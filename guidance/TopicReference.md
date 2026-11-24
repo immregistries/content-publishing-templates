@@ -38,7 +38,7 @@ three stages:
 |---|---|---|
 | InteropHub topic | None | One, which the guide links back to |
 | Kept in | A shared folder, such as a synced Dropbox folder | A Git repository, public or private; or, for a private topic, a shared folder |
-| Shared templates | A copy in `process/`, recorded in `process/PROCESS-VERSION.txt` | The `process/` Git submodule at a release tag; a copy when kept in a shared folder |
+| Shared templates | A copy in `process/`, or one `_process/` shared by the workspaces in a parent folder, recorded in its `PROCESS-VERSION.txt` | The `process/` Git submodule at a release tag; a copy when kept in a shared folder |
 | Identifies a build by | Its build date; the guide shows "Workspace build" and the date | A release tag such as `v0.1.0`; when kept in a shared folder, the same kind of label set in `guide.json` |
 | Products record | `core_built` and `core_location` | `core_release`; when kept in a shared folder, also `core_built` and `core_location` |
 | Stale products found by | File dates after `core_built` | Git changes since the release; file dates when kept in a shared folder |
@@ -729,6 +729,31 @@ and the work is meant to last.
    folder. When a product is made, record `core_built` and `core_location` in
    its manifest.
 
+### Sharing one copy of the templates
+
+When several Topic References kept in workspaces sit in one synced folder,
+they can share one copy of these templates in a `_process/` folder above them
+instead of each keeping its own `process/`. This keeps file paths short, which
+matters on Windows when the folder is deep, and avoids a copy per project.
+`build.ps1` and `validate.ps1` use the project's own `process/` when it has
+one, and otherwise the nearest `_process/` in a parent folder. Every project
+sharing a copy moves between versions with it, so refresh it only when all of
+them are ready to rebuild.
+
+```powershell
+# Install or refresh the shared copy in the folder that holds the projects.
+python tools/workspace_process.py "<shared folder>" --shared
+# Create a project that uses it; installs one in the parent folder if there is none.
+python tools/new_topic_reference.py "<shared folder>\<id>" --type workspace `
+    --title "<Title>" --location "<where the folder is kept>" --shared-process
+# Switch an existing project: edits its build scripts and _quarto.yml, and
+# removes its own process/ copy.
+python tools/workspace_process.py "<shared folder>\<id>" --use-shared
+```
+
+`--shared-process` also works with `--kept-in workspace`. Git projects keep
+`process/` as a submodule.
+
 ### Promoting a Workspace Topic Reference
 
 Promote a workspace when it has, or belongs to, an InteropHub topic and is to
@@ -786,7 +811,7 @@ commit.
 A Workspace, or a private Standing project kept in a shared folder (profile
 `private-workspace`), adopts a change by refreshing its copy with
 `python tools/workspace_process.py "<workspace folder>"` from a checkout of
-this repository, comparing its shared files with
+this repository (or a shared `_process/` with `--shared`), comparing its shared files with
 `templates/topic-reference/project/` and
 `templates/topic-reference/profiles/workspace/` or
 `templates/topic-reference/profiles/private-workspace/`, rebuilding, and reviewing.

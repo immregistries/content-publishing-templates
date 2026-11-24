@@ -27,7 +27,7 @@ REGISTRY_FILE = "process-releases.json"
 CHANGELOG_FILE = "CHANGELOG.md"
 # A copy of these templates made by workspace_process.py records its commit here.
 COPY_RECORD_FILE = "PROCESS-VERSION.txt"
-UPGRADE_IMPACTS = ("rebuild", "config", "content")
+UPGRADE_IMPACTS = ("none", "rebuild", "config", "content")
 RELEASE_KEYS = ("version", "date", "upgradeImpact", "summary")
 VERSION_PATTERN = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
 DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")

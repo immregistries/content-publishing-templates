@@ -1,4 +1,7 @@
-- `process/` is a copy of `immregistries/content-publishing-templates`, not a
-  Git submodule; `process/PROCESS-VERSION.txt` records its version. Do not
-  edit or copy files under it. Refresh it with that repository's
-  `tools/workspace_process.py`, rebuild, and review the output.
+- The shared templates are a copy of `immregistries/content-publishing-templates`,
+  not a Git submodule: in `process/`, or in a `_process/` folder shared by the
+  Topic References in a parent folder, which `build.ps1` finds. Paths written
+  `process/` in this file mean that copy. `PROCESS-VERSION.txt` there records
+  its version. Do not edit or copy files under it. Refresh it with that
+  repository's `tools/workspace_process.py` (`--shared` for `_process/`),
+  rebuild, and review the output.

@@ -67,7 +67,7 @@ class ReleaseRecordTests(unittest.TestCase):
     def test_impacts_must_be_valid_and_match(self):
         bad = [dict(REGISTRY[0], upgradeImpact="minor")] + REGISTRY[1:]
         self.write("v0.3.0\n", bad, CHANGELOG)
-        self.assertIn("upgradeImpact 'minor' must be one of rebuild, config, content", self.problems())
+        self.assertIn("upgradeImpact 'minor' must be one of none, rebuild, config, content", self.problems())
         self.write("v0.3.0\n", REGISTRY, CHANGELOG.replace("**Upgrade impact:** content", "**Upgrade impact:** rebuild"))
         self.assertIn("v0.2.0 says upgrade impact rebuild but process-releases.json says content", self.problems())
         self.write("v0.3.0\n", REGISTRY, CHANGELOG.replace("**Upgrade impact:** rebuild", "**Upgrade impact:** huge"))

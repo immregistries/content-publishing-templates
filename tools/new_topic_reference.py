@@ -43,7 +43,9 @@ placeholder named after it. The reading copy is generated. Unless --no-git is
 given, a Standing project becomes a Git repository with this repository added
 as the process/ submodule at the latest release tag, and a project kept in a
 workspace, of either type, gets a plain copy of this repository's tools and templates in process/ (see
-tools/workspace_process.py). Nothing is committed or pushed.
+tools/workspace_process.py). With --shared-process, a project kept in a workspace gets no copy of its own and
+uses the nearest _process/ in a parent folder, which is installed in the target's parent folder if there is
+none. Nothing is committed or pushed.
 """
 
 from __future__ import annotations
@@ -151,6 +153,13 @@ def arguments() -> argparse.Namespace:
         "--no-git",
         action="store_true",
         help="Do not set up process/: no Git repository or submodule, or for a workspace no copy.",
+    )
+    parser.add_argument(
+        "--shared-process",
+        action="store_true",
+        help="Projects kept in a workspace only: use the nearest _process/ in a parent folder, shared by "
+        "the Topic References there, instead of a copy in process/. Installs one in the target's parent "
+        "folder if there is none.",
     )
     parser.add_argument("--process-url", default=TEMPLATES_URL, help="Submodule URL for process/.")
     parser.add_argument(
@@ -335,6 +344,11 @@ def main() -> int:
     target = Path(args.target).resolve()
     if target.exists() and any(target.iterdir()) and not in_workspace:
         raise SystemExit(f"{target} already exists and is not empty.")
+    if args.shared_process and not in_workspace:
+        raise SystemExit(
+            "--shared-process is for Topic References kept in a workspace. A Git project keeps "
+            "process/ as a submodule."
+        )
 
     project_id = args.id or target.name
     if not ID_PATTERN.fullmatch(project_id):
@@ -404,8 +418,19 @@ def main() -> int:
         target,
     )
 
-    if in_workspace and not args.no_git:
-        print(f"Copied the shared templates into process/ at {workspace_process.install(target, args.process_ref)}.")
+    if in_workspace and args.shared_process:
+        shared = workspace_process.find_shared(target)
+        if shared is None and not args.no_git:
+            shared = target.parent / workspace_process.SHARED_NAME
+            description = workspace_process.install(shared, args.process_ref)
+            print(f"Installed the shared templates in {shared} at {description}.")
+        if shared is None:
+            print(f"No {workspace_process.SHARED_NAME}/ in a parent folder yet; build.ps1 needs one.")
+        else:
+            print(f"This project uses the shared templates in {shared} at {workspace_process.describe(shared)}.")
+    elif in_workspace and not args.no_git:
+        description = workspace_process.install(target / "process", args.process_ref)
+        print(f"Copied the shared templates into process/ at {description}.")
     if args.kept_in == "workspace":
         print(f"Created the private Standing Topic Reference {project_id}, kept in a workspace, in {target}.")
         print("It has no Git repository. Next: resolve the CONFIRM notes, add topic sections to content/,")

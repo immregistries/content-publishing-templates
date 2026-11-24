@@ -52,6 +52,10 @@ For a Workspace, in or beside the folder that holds its working material:
 python tools/new_topic_reference.py "<folder>" --type workspace --id my-topic --title "My Topic" --location "<shared folder path>"
 ```
 
+Several workspaces in one folder can share one copy of the templates in a
+`_process/` folder above them (`--shared-process`); see
+[Sharing one copy of the templates](guidance/TopicReference.md#sharing-one-copy-of-the-templates).
+
 See [Topic References](guidance/TopicReference.md) for what one contains and
 the steps after the project is created.
 
@@ -69,7 +73,9 @@ Clone a project that uses it with `git clone --recurse-submodules`, or run
 project only when that project moves its pointer, rebuilds, reviews the output,
 and commits. Do not edit or copy files under `process/` from within a project.
 
-The project's `_quarto.yml` uses the Word reference document:
+The project's `_quarto.yml` uses the Word reference document. (A Topic
+Reference's `build.ps1` names it, with the Word filter, in a profile it writes,
+`_quarto-process.yml`, so its `_quarto.yml` does not.)
 
 ```yaml
 format:
@@ -137,7 +143,8 @@ a tool's behavior get a new tag and a note in [CHANGELOG.md](CHANGELOG.md).
 To make a release:
 
 1. Add the CHANGELOG entry, ending with an `**Upgrade impact:**` line:
-   `rebuild` (move `process/`, rebuild, and republish), `config` (also edit
+   `none` (existing projects need not change), `rebuild` (move `process/`,
+   rebuild, and republish), `config` (also edit
    `guide.json` or a workflow), or `content` (authors write or restructure
    content).
 2. Update `VERSION` and add the release to the top of `process-releases.json`

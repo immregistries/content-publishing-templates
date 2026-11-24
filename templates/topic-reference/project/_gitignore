@@ -49,3 +49,6 @@ sources/private/
 *.wav
 
 /.quarto/
+
+# Quarto profile written by build.ps1
+_quarto-process.yml

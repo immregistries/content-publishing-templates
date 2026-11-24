@@ -1,5 +1,36 @@
 # Changelog
 
+## v0.23.0
+
+- **Sharing one copy of the templates.** Topic References kept in workspaces
+  in one folder can share a single copy of the templates in a `_process/`
+  folder above them, instead of a copy in each project's `process/`. This
+  keeps paths short under the Windows 260-character limit in deep synced
+  folders, and avoids a copy per project. Every project sharing a copy moves
+  between versions with it.
+  - `build.ps1`, `validate.ps1`, and the presentation scripts use the
+    project's own `process/` when it has `process/tools`, and otherwise the
+    nearest `_process/` in a parent folder.
+  - `build.ps1` names the Word reference document and the
+    `topic-reference.lua` filter in `_quarto-process.yml`, a Quarto profile
+    it writes on every build, so `_quarto.yml` no longer names them. It stops
+    if `_quarto.yml` still does, since the filter would run twice.
+    `_quarto-process.yml` is ignored by Git.
+  - `workspace_process.py "<folder>" --shared` installs or refreshes
+    `<folder>/_process`. `--use-shared` switches an existing workspace: it
+    edits its scripts and `_quarto.yml`, and removes its own `process/` when
+    this tool installed it.
+  - `new_topic_reference.py --shared-process` creates a workspace project
+    without `process/`, installing `_process/` in its parent folder if there
+    is none.
+  - The release registry accepts the upgrade impact `none`.
+- To adopt, optionally: refresh or install the shared copy and run
+  `--use-shared` on each workspace. A Git project that takes the new
+  `build.ps1` also removes `reference-doc` and the `topic-reference.lua`
+  filter from its `_quarto.yml`.
+
+**Upgrade impact:** none
+
 ## v0.22.1
 
 - **Fix:** in the reading copy (`CoreDocument.md`), the quoted status notice
