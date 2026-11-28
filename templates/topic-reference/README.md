@@ -28,9 +28,14 @@ Topic Reference is and what to do after the project is created.
 | `optional/presentation/` | Added with `--with presentation`: scripts to set up and build a review deck with the shared PowerPoint template. The brief and slide source are copied from `templates/product/` and `templates/powerpoint/`. |
 
 The project's scripts use its own `process/`, or else the nearest `_process/`
-in a parent folder. `build.ps1` names the Word reference document and filter
-for Quarto in `_quarto-process.yml`, a profile it writes on every build, so
-`_quarto.yml` does not name them.
+in a parent folder. `build.ps1` builds in a folder under the system temporary
+folder with `tools/build_folder.py`: it mirrors the project's sources there,
+renders there, writes every output there, and copies `output/` into the
+project once at the end, so a sync client such as Dropbox cannot lock a file
+mid-build. Only the reading copy, `CoreDocument.md`, is written in the
+project. The Word reference document and filter are named for Quarto in
+`_quarto-process.yml`, a profile written in the build folder with absolute
+paths, so `_quarto.yml` does not name them.
 
 Placeholders such as `{{TITLE}}` are replaced when a project is created.
 Text the authors must write is marked with `CONFIRM` notes, which the content

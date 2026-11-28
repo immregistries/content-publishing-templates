@@ -44,6 +44,17 @@ OLD_QUARTO = """format:
 """
 
 
+# The skeleton's build.ps1 at v0.23.0, which --update-build upgrades; None
+# where the tag was not fetched, as in a shallow CI checkout.
+V0_23_BUILD = workspace_process.upgradable_skeleton()
+
+
+def fill(skeleton: str) -> str:
+    """A skeleton build.ps1 filled in as new_topic_reference.py would."""
+    return (skeleton.replace("\r\n", "\n").replace("{{ASSEMBLY}}", "SampleTopic")
+            .replace("{{BUILD_MESSAGE}}", "Open output/guide/index.html."))
+
+
 def run(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run([sys.executable, *args], capture_output=True, text=True)
 
@@ -80,9 +91,12 @@ class SkeletonScripts(unittest.TestCase):
             self.assertIn(workspace_process.RESOLVE_BLOCK, script, path.name)
             self.assertNotIn(".\\process\\", script, path.name)
             self.assertIsNone(workspace_process.convert_script(script, path.name), path.name)
-        self.assertIn(workspace_process.PROFILE_BLOCK, text(SKELETON / "project" / "build.ps1"))
+        build = text(SKELETON / "project" / "build.ps1")
+        self.assertIn('"$process/tools/build_folder.py" start', build)
+        self.assertIn('"$process/tools/build_folder.py" finish', build)
+        self.assertNotIn("$quarto", build)
+        self.assertNotIn(".\\output\\", build)
         self.assertNotIn("process/", text(SKELETON / "project" / "_quarto.yml"))
-        self.assertIn("_quarto-process.yml", text(SKELETON / "project" / "_gitignore"))
 
     def test_convert_old_scripts(self):
         build = workspace_process.convert_script(OLD_BUILD.replace("\n", "\r\n"), "build.ps1")
@@ -93,12 +107,24 @@ class SkeletonScripts(unittest.TestCase):
         self.assertIn('Test-Path "$process/templates/word/aira-reference-document.docx")) {', build)
         self.assertIn("missing from $process/.", build)
         self.assertIn('& $python.Source "$process/tools/build_core_markdown.py" --assembly', build)
-        self.assertIsNone(workspace_process.convert_script(build, "build.ps1"))
+        # Not the v0.23.0 skeleton's, so it is not upgraded further.
+        self.assertIsNone(workspace_process.convert_script(build, "build.ps1", V0_23_BUILD or "x"))
 
         deck = workspace_process.convert_script(OLD_PRESENTATION, "build-presentation.ps1")
         self.assertIn('--template "$process/templates/powerpoint/AIRA Rapid Presentation Template.pptx" `', deck)
         self.assertIn("--output '.\\output\\sample-review.pptx'", deck)
         self.assertNotIn(workspace_process.PROFILE_BLOCK, deck)
+
+    @unittest.skipUnless(V0_23_BUILD, "needs the v0.23.0 tag")
+    def test_upgrade_v0_23_build(self):
+        old = fill(V0_23_BUILD)
+        self.assertIn("$quarto.Source render -M", old)
+        upgraded = workspace_process.convert_script(old.replace("\n", "\r\n"), "build.ps1", V0_23_BUILD)
+        self.assertEqual(fill(text(SKELETON / "project" / "build.ps1")).replace("\n", "\r\n"), upgraded)
+        self.assertIsNone(workspace_process.convert_script(upgraded, "build.ps1", V0_23_BUILD))
+        # A build.ps1 changed by its authors is left for them.
+        changed = old.replace("$python = Get-Command", "Write-Host 'Building'\n$python = Get-Command")
+        self.assertIsNone(workspace_process.upgrade_build(changed, V0_23_BUILD))
 
     def test_convert_quarto(self):
         converted = workspace_process.convert_quarto(OLD_QUARTO)
@@ -182,6 +208,7 @@ class SharedCopies(unittest.TestCase):
         self.assertIn("Removed the project's own process/", result.stdout)
         self.assertFalse((project / "process").exists())
         self.assertIn(workspace_process.PROFILE_BLOCK, text(project / "build.ps1"))
+        self.assertIn("still builds in the project", result.stdout)
         self.assertIn(workspace_process.RESOLVE_BLOCK, text(project / "validate.ps1"))
         self.assertIn('"$process/tools/build_rapid_presentation.py"', text(project / "build-presentation.ps1"))
         self.assertNotIn("process/", text(project / "_quarto.yml"))
@@ -189,6 +216,32 @@ class SharedCopies(unittest.TestCase):
         again = run(str(TOOL), str(project), "--use-shared")
         self.assertEqual(0, again.returncode, again.stderr)
         self.assertIn("Nothing to change", again.stdout)
+
+    @unittest.skipUnless(V0_23_BUILD, "needs the v0.23.0 tag")
+    def test_update_build(self):
+        project = self.base / "idea"
+        self.assertEqual(0, self.create(project).returncode)
+        build = project / "build.ps1"
+        current = text(build)
+        filled = workspace_process.skeleton_pattern(text(SKELETON / "project" / "build.ps1")).fullmatch(current)
+        old = (V0_23_BUILD.replace("\r\n", "\n").replace("{{ASSEMBLY}}", filled["assembly"])
+               .replace("{{BUILD_MESSAGE}}", filled["message"]))
+        build.write_bytes(old.replace("\n", "\r\n").encode("utf-8"))
+        result = run(str(TOOL), str(project), "--update-build")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("Replaced build.ps1", result.stdout)
+        self.assertEqual(current.replace("\n", "\r\n").encode("utf-8"), build.read_bytes())
+        self.assertTrue((project / "process").is_dir())
+        again = run(str(TOOL), str(project), "--update-build")
+        self.assertEqual(0, again.returncode, again.stderr)
+        self.assertIn("Nothing to change", again.stdout)
+        # A build.ps1 its authors changed is left as it is.
+        changed = old.replace("$python = Get-Command", "Write-Host 'Building'\n$python = Get-Command")
+        build.write_text(changed, encoding="utf-8", newline="\n")
+        refused = run(str(TOOL), str(project), "--update-build")
+        self.assertNotEqual(0, refused.returncode)
+        self.assertIn("Edit it by hand", refused.stderr)
+        self.assertEqual(changed, text(build))
 
     def test_use_shared_keeps_a_process_folder_it_did_not_install(self):
         group = self.base / "group"

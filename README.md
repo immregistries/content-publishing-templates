@@ -74,8 +74,9 @@ project only when that project moves its pointer, rebuilds, reviews the output,
 and commits. Do not edit or copy files under `process/` from within a project.
 
 The project's `_quarto.yml` uses the Word reference document. (A Topic
-Reference's `build.ps1` names it, with the Word filter, in a profile it writes,
-`_quarto-process.yml`, so its `_quarto.yml` does not.)
+Reference renders with `tools/build_folder.py`, which names it, with the Word
+filter, in a profile it writes, `_quarto-process.yml`, so its `_quarto.yml`
+does not.)
 
 ```yaml
 format:

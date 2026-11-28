@@ -7,8 +7,8 @@ page setup.
 ## Use in a project
 
 In the project's `_quarto.yml`, or for a Topic Reference in the
-`_quarto-process.yml` profile its `build.ps1` writes, with the path to the
-shared templates it found:
+`_quarto-process.yml` profile that `tools/build_folder.py` writes, with the
+path to the shared templates it found:
 
 ```yaml
 format:
@@ -22,7 +22,7 @@ the top of a Topic Reference's Executive Summary.
 ## Topic Reference filter
 
 `topic-reference.lua` makes the Word document match the web guide. A Topic
-Reference's `build.ps1` lists it under the docx format in
+Reference's build lists it under the docx format in
 `_quarto-process.yml`:
 
 ```yaml
@@ -42,18 +42,24 @@ yet decided as a full-width row. The current version comes from the
 
 ```powershell
 $changeVersion = & $python.Source "$process/tools/change_markers.py" --current-version
-& $quarto.Source render -M "change-version:$changeVersion"
+& $python.Source "$process/tools/build_folder.py" render --process $process -M "change-version:$changeVersion"
 ```
+
+`build_folder.py render` passes the arguments it does not know to
+`quarto render`.
 
 Without it, every marker is shown. `insert_word_infographic.py` then places
 the infographic before the Scope heading.
 
-Pandoc cannot assign a table style, so after `quarto render` the project's
+Pandoc cannot assign a table style, so after rendering the project's
 `build.ps1` applies the template's AIRA 2 table style to every table:
 
 ```powershell
-& $python.Source "$process/tools/apply_word_table_style.py" .\output\<Document>.docx
+& $python.Source "$process/tools/apply_word_table_style.py" "$out/<Document>.docx"
 ```
+
+`$out` is the build folder's `output/`, copied into the project at the end of
+the build.
 
 ## Changing the template
 

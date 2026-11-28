@@ -12,6 +12,7 @@ $tools = Join-Path $PSScriptRoot 'tools'
     (Join-Path $tools 'import_guide_comments.py') `
     (Join-Path $tools 'new_topic_reference.py') `
     (Join-Path $tools 'workspace_process.py') `
+    (Join-Path $tools 'build_folder.py') `
     (Join-Path $tools 'check_products.py') `
     (Join-Path $tools 'build_rapid_presentation.py') `
     (Join-Path $tools 'rapid_patterns.py') `

@@ -1,5 +1,43 @@
 # Changelog
 
+## v0.24.0
+
+- **Building outside the project.** A Topic Reference kept in a synced folder
+  such as Dropbox failed to build about half the time, with Quarto's
+  "os error 32" on `<Name>_files`, or "Access is denied" when the build edited
+  the Word document in `output/`: the sync client locks files while it
+  uploads them. `build.ps1` now writes everything except the reading copy to a
+  build folder under the system temporary folder, and copies `output/` into
+  the project once, at the end, retrying while a file is locked.
+  - New `tools/build_folder.py`, in three steps: `start` clears the build
+    folder's `output/` and prints its path; `render` mirrors the project's
+    sources there, copying only what changed, and runs `quarto render` there
+    with the arguments it is given; `finish` copies `output/` back. The build
+    folder is kept between builds, one per project path. `TR_BUILD_DIR` moves
+    build folders elsewhere.
+  - Not copied to the build folder: `.git`, `.quarto`, `output`, `process`,
+    `private`, `sources/private`, `<Name>_files`, and Python environments.
+    A source outside the project folder is not copied, so the build cannot
+    use one.
+  - `_quarto-process.yml` is written in the build folder with absolute paths
+    to the shared templates, not in the project. A project's copy from
+    v0.23.0 is removed on the next build, and the skeleton's `.gitignore` no
+    longer lists it.
+  - `workspace_process.py --update-build` replaces a `build.ps1` that is the
+    v0.23.0 skeleton's with the current one, keeping its document name and
+    build message, in any Topic Reference, Git projects included.
+    `--use-shared` does the same. A `build.ps1` its authors changed is left
+    alone, with a note to edit it by hand.
+  - `workspace_process.py --use-shared` keeps the line endings of the scripts
+    it edits.
+- To adopt: refresh `process/` or the shared `_process/` to v0.24.0, then run
+  `python tools/workspace_process.py "<project folder>" --update-build` from a
+  checkout of this repository, or copy the steps from
+  `templates/topic-reference/project/build.ps1`. Rebuild and check the outputs.
+  A project that keeps its old `build.ps1` builds as before, in place.
+
+**Upgrade impact:** none
+
 ## v0.23.0
 
 - **Sharing one copy of the templates.** Topic References kept in workspaces
