@@ -1,9 +1,11 @@
 """Tests for tools/workspace_process.py: shared _process/ copies and switching to them."""
 
+import os
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -131,6 +133,66 @@ class SkeletonScripts(unittest.TestCase):
         self.assertEqual("format:\n  docx:\n    toc: true\n  html:\n    toc: true\n", converted)
         self.assertIsNone(workspace_process.convert_quarto(converted))
         self.assertIn("docx: default", workspace_process.convert_quarto(OLD_QUARTO.replace("    toc: true\n    ref", "    ref")))
+
+
+class UpdateInPlace(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        base = Path(self.temp.name)
+        self.source, self.target = base / "new", base / "_process"
+        (self.source / "tools").mkdir(parents=True)
+        (self.source / "tools" / "kept.py").write_text("new", encoding="utf-8")
+        (self.source / "tools" / "added.py").write_text("added", encoding="utf-8")
+        (self.target / "tools").mkdir(parents=True)
+        (self.target / "old" / "deep").mkdir(parents=True)
+        (self.target / "tools" / "kept.py").write_text("old", encoding="utf-8")
+        # As git archive does, each copy's files carry their commit's time.
+        os.utime(self.target / "tools" / "kept.py", (1_700_000_000, 1_700_000_000))
+        (self.target / "tools" / "gone.py").write_text("gone", encoding="utf-8")
+        (self.target / "old" / "deep" / "file.txt").write_text("gone", encoding="utf-8")
+        (self.target / workspace_process.VERSION_FILE).write_text("old version", encoding="utf-8")
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_updates_files_and_removes_the_rest(self):
+        workspace_process.update_in_place(self.source, self.target)
+        self.assertEqual("new", (self.target / "tools" / "kept.py").read_text(encoding="utf-8"))
+        self.assertEqual("added", (self.target / "tools" / "added.py").read_text(encoding="utf-8"))
+        self.assertFalse((self.target / "tools" / "gone.py").exists())
+        self.assertFalse((self.target / "old").exists())
+        # The version record is the installer's to rewrite, last.
+        self.assertEqual("old version", (self.target / workspace_process.VERSION_FILE).read_text(encoding="utf-8"))
+
+    def test_waits_out_a_locked_file(self):
+        real_copy, calls = workspace_process.shutil.copy2, []
+
+        def locked_once(source, destination):
+            calls.append(destination)
+            if len(calls) == 1:
+                raise PermissionError("locked")
+            return real_copy(source, destination)
+
+        with mock.patch.object(workspace_process, "LOCKED_WAIT", 0), \
+                mock.patch.object(workspace_process.shutil, "copy2", locked_once):
+            workspace_process.update_in_place(self.source, self.target)
+        self.assertEqual("new", (self.target / "tools" / "kept.py").read_text(encoding="utf-8"))
+
+    def test_stops_with_advice_when_a_file_stays_locked(self):
+        def always_locked(source, destination):
+            raise PermissionError("locked")
+
+        with mock.patch.object(workspace_process, "LOCKED_WAIT", 0), \
+                mock.patch.object(workspace_process.shutil, "copy2", always_locked):
+            with self.assertRaises(SystemExit) as stopped:
+                workspace_process.update_in_place(self.source, self.target)
+        self.assertIn("run this again", str(stopped.exception))
+        # Nothing was removed before the copying finished.
+        self.assertTrue((self.target / "tools" / "gone.py").is_file())
+
+    def test_remove_tree(self):
+        workspace_process.remove_tree(self.target)
+        self.assertFalse(self.target.exists())
 
 
 class SharedCopies(unittest.TestCase):

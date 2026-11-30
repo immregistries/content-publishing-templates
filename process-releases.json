@@ -1,4 +1,5 @@
 [
+  {"version": "v0.24.1", "date": "2026-11-28", "upgradeImpact": "none", "summary": "Refreshing a copy of the templates in Dropbox updates it in place instead of deleting it first."},
   {"version": "v0.24.0", "date": "2026-11-28", "upgradeImpact": "none", "summary": "Builds write to a folder outside the project and copy output/ back, so Topic References in Dropbox build reliably."},
   {"version": "v0.23.0", "date": "2026-11-24", "upgradeImpact": "none", "summary": "Workspace Topic References in one folder can share one copy of the templates in a parent _process/ folder."},
   {"version": "v0.22.1", "date": "2026-11-18", "upgradeImpact": "rebuild", "summary": "The reading copy keeps the blank line after the status notice."},

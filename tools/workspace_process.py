@@ -41,6 +41,8 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
+import time
 from datetime import date
 from pathlib import Path
 
@@ -50,6 +52,8 @@ CONTENTS = ["tools", "templates", "guidance", "requirements-pptx.txt", "README.m
             "VERSION", "process-releases.json"]
 VERSION_FILE = "PROCESS-VERSION.txt"
 SHARED_NAME = "_process"
+LOCKED_TRIES = 8
+LOCKED_WAIT = 2.0
 
 # The skeleton's scripts find the shared templates with this block, and
 # build.ps1 names the Word templates for Quarto with the next one. --use-shared
@@ -120,6 +124,64 @@ def latest_tag() -> str:
     return result.stdout.decode().strip()
 
 
+def retry(action, what: str):
+    """Run action, retrying while a file is locked, as a sync client does for a moment."""
+    for attempt in range(1, LOCKED_TRIES + 1):
+        try:
+            return action()
+        except PermissionError as error:
+            if attempt == LOCKED_TRIES:
+                raise SystemExit(f"{what} failed: {error}. A file may be open or still syncing; "
+                                 "run this again to finish the update.")
+            time.sleep(LOCKED_WAIT)
+
+
+def same_file(source: Path, destination: Path) -> bool:
+    """Whether destination already has source's size and modified time.
+
+    git archive gives every file its commit's time, and copy2 keeps it, so a
+    file from another commit always differs. Comparing contents would open
+    every file, which is slow where a virus scanner checks each one.
+    """
+    if not destination.is_file():
+        return False
+    a, b = source.stat(), destination.stat()
+    return a.st_size == b.st_size and int(a.st_mtime) == int(b.st_mtime)
+
+
+def update_in_place(source: Path, target: Path) -> None:
+    """Make target hold what source holds: copy new and changed files, then remove the rest.
+
+    A project using target can build at every moment, from the old files or the new.
+    """
+    target.mkdir(parents=True, exist_ok=True)
+    wanted = {target / VERSION_FILE}
+    for path in sorted(source.rglob("*")):
+        destination = target / path.relative_to(source)
+        wanted.add(destination)
+        if path.is_dir():
+            retry(lambda: destination.mkdir(exist_ok=True), f"Creating {destination}")
+        elif not same_file(path, destination):
+            retry(lambda: shutil.copy2(path, destination), f"Copying {destination}")
+    for path in sorted(target.rglob("*"), key=lambda p: len(p.parts), reverse=True):
+        if path in wanted:
+            continue
+        if path.is_dir() and not path.is_symlink():
+            retry(path.rmdir, f"Removing {path}")
+        else:
+            retry(path.unlink, f"Removing {path}")
+
+
+def remove_tree(folder: Path) -> None:
+    """Remove folder and everything in it, deepest first, retrying while a file is locked."""
+    for path in sorted(folder.rglob("*"), key=lambda p: len(p.parts), reverse=True):
+        if path.is_dir() and not path.is_symlink():
+            retry(path.rmdir, f"Removing {path}")
+        else:
+            retry(path.unlink, f"Removing {path}")
+    retry(folder.rmdir, f"Removing {folder}")
+
+
 def install(target: Path, ref: str | None = None) -> str:
     """Copy the shared templates at ref into target, a process/ or _process/ folder; return a description."""
     ref = ref or latest_tag()
@@ -133,17 +195,22 @@ def install(target: Path, ref: str | None = None) -> str:
     if archive.returncode != 0:
         raise SystemExit(f"git archive failed:\n{archive.stderr.decode().strip()}")
 
-    if target.exists():
-        if not (target / VERSION_FILE).is_file():
-            raise SystemExit(f"{target} exists but was not installed by this tool; not replacing it.")
-        shutil.rmtree(target)
-    target.mkdir(parents=True)
-    with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as tar:
-        if hasattr(tarfile, "data_filter"):
-            tar.extractall(target, filter="data")
-        else:  # Python before 3.12; git archive output has no unsafe members.
-            tar.extractall(target)
+    if target.exists() and not (target / VERSION_FILE).is_file():
+        raise SystemExit(f"{target} exists but was not installed by this tool; not replacing it.")
+    # Unpack outside the target, then update the target in place, file by file.
+    # Deleting the whole folder first fails in a synced folder, where the sync
+    # client holds folders open, and left a half-deleted copy no project could use.
+    with tempfile.TemporaryDirectory(prefix="process-") as staging_name:
+        staging = Path(staging_name)
+        with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as tar:
+            if hasattr(tarfile, "data_filter"):
+                tar.extractall(staging, filter="data")
+            else:  # Python before 3.12; git archive output has no unsafe members.
+                tar.extractall(staging)
+        update_in_place(staging, target)
 
+    # Written last, so an update that stopped partway still names the old
+    # version, and running again finishes it.
     description = ref if ref == commit_id else f"{ref} ({commit_id[:12]})"
     (target / VERSION_FILE).write_text(
         "Shared templates for a Workspace Topic Reference: a copy, not a Git submodule.\n"
@@ -318,7 +385,7 @@ def use_shared(project: Path) -> None:
                   "The project uses it until it is removed by hand.")
         else:
             version = describe(own)
-            shutil.rmtree(own)
+            remove_tree(own)
             print(f"Removed the project's own process/ copy ({version}).")
     elif leftovers:
         print(f"Check {', '.join(leftovers)}: they still refer to process/.")

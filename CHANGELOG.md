@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.24.1
+
+- **Fix:** refreshing a copy of the templates in a synced folder such as
+  Dropbox no longer leaves it half deleted. `workspace_process.py` used to
+  delete the whole `process/` or `_process/` folder before copying the new
+  release in; the sync client holds folders open, so the delete could stop
+  partway, leaving a copy no project could build with. It now unpacks the
+  release outside the folder and updates the folder in place, copying new and
+  changed files and then removing the rest, retrying while a file is locked.
+  Projects can build from the folder throughout. If a file stays locked, it
+  stops and says to run it again; `PROCESS-VERSION.txt` is written last, so it
+  names the old version until an update finishes.
+- `--use-shared` removes a project's own `process/` the same way.
+- To adopt: refresh copies with `workspace_process.py` from a checkout at
+  v0.24.1 or later. The tool runs from the checkout, so the copies need not
+  change.
+
+**Upgrade impact:** none
+
 ## v0.24.0
 
 - **Building outside the project.** A Topic Reference kept in a synced folder
