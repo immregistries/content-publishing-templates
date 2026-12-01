@@ -289,14 +289,22 @@ then added to maintained source if accepted.
   and elements supplied by the web guide.
 - Place anchors sparingly at natural review points; do not add one before every
   paragraph.
-- A table whose rows are separate items, such as a register of working
-  decisions or open questions, can make each row a review area of its own.
-  Write `<!-- row-anchors -->` on a line by itself just before the pipe table.
+- A table whose rows are separate items that readers may discuss, such as
+  working decisions, open questions, tasks, responsibilities, findings, or an
+  inventory, should make each row a review area of its own. Write
+  `<!-- row-anchors -->` on a line by itself just before the pipe table.
   Each body row is then named from its first cell, so a row starting `OQ-13`
   becomes the anchor `oq-13`. Readers comment on and link to each row, and
-  authors flag each row for review. The first cell must give a name that
-  follows these rules, so use it for a stable ID and never reuse an ID for a
-  different item. Other tables stay one comment block.
+  authors flag each row for review. Other tables stay one comment block.
+- Make the first column a short, visible, stable ID with a prefix for the
+  table, such as `OQ-13` or `IT-04`, rather than using a name or description
+  as the anchor. Reviewers can cite the ID in comments and meetings, and
+  rewording a row does not detach its comments. Never reuse an ID for a
+  different item, and do not renumber rows when others are added or removed.
+- The content check warns (`TABLE_WITHOUT_ROW_ANCHORS`) about a table of more
+  than eight rows without row anchors. Add them, or leave the table as one
+  block when its rows are not items to discuss, such as a file list or a
+  legend.
 - Keep names stable when nearby wording changes or content moves.
 - Agents that edit or reorganize canonical content maintain the anchors as part
   of the edit.

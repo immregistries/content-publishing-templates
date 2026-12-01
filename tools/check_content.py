@@ -26,6 +26,9 @@ under 150 words, or an out-of-scope item with no link, is a warning.
 Change markers (see change_markers.py) that are malformed, follow no block, or
 name rows that do not exist fail. Markers older than the current version are
 reported as stale (STALE_CHANGE_MARKER) but do not fail.
+
+A table in content/ of more than eight rows without row anchors is reported
+(TABLE_WITHOUT_ROW_ANCHORS) but does not fail.
 """
 
 from __future__ import annotations
@@ -40,6 +43,7 @@ from urllib.parse import unquote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_core_markdown import (  # noqa: E402
+    CHANGE_MARKER_START_PATTERN,
     ROW_ANCHORS_LIKE_PATTERN,
     ROW_ANCHORS_PATTERN,
     row_anchors,
@@ -66,6 +70,10 @@ ANCHOR_LIKE_PATTERN = re.compile(r"^\s*<!--\s*anchor\s*:", re.IGNORECASE)
 FENCE_PATTERN = re.compile(r"^\s*(`{3,}|~{3,})")
 HEADING_PATTERN = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
 EXPLICIT_ID_PATTERN = re.compile(r"\s+\{#([A-Za-z0-9_-]+)(?:\s+[^}]*)?\}\s*$")
+TABLE_SEPARATOR_PATTERN = re.compile(r"[\s|:-]+")
+# A table with more body rows than this and no row anchors is reported
+# (TABLE_WITHOUT_ROW_ANCHORS): readers can comment only on it as a whole.
+LONG_TABLE_ROWS = 8
 
 # Maintained Markdown in a standard content project. Projects add others with
 # --include. Historical material in sources/ is preserved as received and is
@@ -179,6 +187,54 @@ IDEA_ID_PATTERN = re.compile(r"IDEA-\d{3,}")
 IDEA_DATE_PATTERN = re.compile(r"\d{4}-\d{2}-\d{2}")
 IDEA_STATUSES = ["Open", "Sorted", "Set aside"]
 CELL_LINK_PATTERN = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
+
+
+def long_tables_without_row_anchors(text: str) -> list[tuple[int, int]]:
+    """Pipe tables of more than LONG_TABLE_ROWS body rows with no row anchors.
+
+    Returns (line of the table's first line, number of body rows) for each.
+    A table has row anchors when a `<!-- row-anchors -->` line comes before
+    it, with only blank lines and change markers between.
+    """
+    found: list[tuple[int, int]] = []
+    lines = text.splitlines()
+    fence: tuple[str, int] | None = None
+    marked = False
+    index = 0
+    while index < len(lines):
+        line = lines[index]
+        fence_match = FENCE_PATTERN.match(line)
+        if fence_match:
+            marker = fence_match.group(1)
+            if fence is None:
+                fence = (marker[0], len(marker))
+            elif marker[0] == fence[0] and len(marker) >= fence[1]:
+                fence = None
+            marked = False
+            index += 1
+            continue
+        if fence is not None:
+            index += 1
+            continue
+        if ROW_ANCHORS_PATTERN.fullmatch(line):
+            marked = True
+        elif CHANGE_MARKER_START_PATTERN.match(line):
+            while index < len(lines) and "-->" not in lines[index]:
+                index += 1
+        elif line.lstrip().startswith("|"):
+            start = index
+            while index < len(lines) and lines[index].lstrip().startswith("|"):
+                index += 1
+            rows = index - start - 2
+            is_table = index - start >= 2 and TABLE_SEPARATOR_PATTERN.fullmatch(lines[start + 1])
+            if is_table and not marked and rows > LONG_TABLE_ROWS:
+                found.append((start + 1, rows))
+            marked = False
+            continue
+        elif line.strip():
+            marked = False
+        index += 1
+    return found
 
 
 def table_cells(line: str) -> list[str]:
@@ -388,6 +444,15 @@ def run_checks(root: Path, include: list[str] | None = None,
                     )
                 else:
                     anchors[name] = (relative, line_number)
+            for line_number, rows in long_tables_without_row_anchors(text):
+                report.coded_warnings.append({
+                    "code": "TABLE_WITHOUT_ROW_ANCHORS",
+                    "file": relative,
+                    "message": f"line {line_number}: a table of {rows} rows has no row anchors, so "
+                               f"readers can comment only on the whole table. If its rows are items "
+                               f"readers may discuss, add a short stable ID as the first column and "
+                               f"put <!-- row-anchors --> before it.",
+                })
 
         if relative.startswith("content/") and path.name != "README.md":
             for pattern in PLACEHOLDER_PATTERNS:

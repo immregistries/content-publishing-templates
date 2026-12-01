@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.25.0
+
+- **Row anchors for every table of items.** Guidance now asks for row anchors
+  on any table whose rows are items readers may discuss, such as tasks,
+  responsibilities, findings, or an inventory, not only the working decisions
+  and open questions tables. Without them, readers can comment only on a table
+  as a whole.
+- Row-anchored tables start with a short, visible, stable ID column with a
+  prefix for the table, such as `IT-04`, so reviewers can cite rows by ID and
+  rewording a row does not detach its comments (Conventions, Review anchors).
+- `check_content.py` warns (`TABLE_WITHOUT_ROW_ANCHORS`) about a table in
+  `content/` of more than eight rows without row anchors. The warning does
+  not fail the check and is recorded in the guide's build manifest.
+- To adopt: refresh `process/` or `_process/` and rebuild. For each table the
+  new warning names, add an ID column and `<!-- row-anchors -->`, or leave it
+  as one block when its rows are not items to discuss.
+
+**Upgrade impact:** rebuild
+
 ## v0.24.1
 
 - **Fix:** refreshing a copy of the templates in a synced folder such as
