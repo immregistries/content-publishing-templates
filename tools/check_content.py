@@ -29,6 +29,12 @@ reported as stale (STALE_CHANGE_MARKER) but do not fail.
 
 A table in content/ of more than eight rows without row anchors is reported
 (TABLE_WITHOUT_ROW_ANCHORS) but does not fail.
+
+A chapter heading's own ID, such as `# Agent Skills {#skills}`, is its ID in
+the guide; one that differs from the ID its file name gives is reported
+(CHAPTER_ID_MISMATCH). A chapter whose section-bar label, its navLabels entry
+in guide.json or else its heading, is over 24 characters is reported
+(SECTION_LABEL_LONG). Neither fails.
 """
 
 from __future__ import annotations
@@ -48,7 +54,7 @@ from build_core_markdown import (  # noqa: E402
     ROW_ANCHORS_PATTERN,
     row_anchors,
 )
-from build_guide import hosting_config  # noqa: E402
+from build_guide import chapter_heading, hosting_config, section_id  # noqa: E402
 import change_markers  # noqa: E402
 import front_section  # noqa: E402
 
@@ -74,6 +80,9 @@ TABLE_SEPARATOR_PATTERN = re.compile(r"[\s|:-]+")
 # A table with more body rows than this and no row anchors is reported
 # (TABLE_WITHOUT_ROW_ANCHORS): readers can comment only on it as a whole.
 LONG_TABLE_ROWS = 8
+# A section-bar label longer than this is reported (SECTION_LABEL_LONG): the
+# guide's header row has room for few long labels.
+SECTION_LABEL_LIMIT = 24
 
 # Maintained Markdown in a standard content project. Projects add others with
 # --include. Historical material in sources/ is preserved as received and is
@@ -143,6 +152,41 @@ def heading_id(heading: str) -> str:
     return re.sub(r"[\s-]+", "-", heading)
 
 
+def heading_label(heading: str) -> str:
+    """A heading as the section bar shows it: without its attributes or Markdown marks."""
+    heading = re.sub(r"\s*\{[^{}]*\}\s*$", "", heading)
+    heading = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", heading)
+    return re.sub(r"[`*_~]", "", heading).strip()
+
+
+def long_section_labels(chapters: list[tuple[str, int, str, str]], labels: dict) -> list[dict]:
+    """SECTION_LABEL_LONG warnings for chapters whose section-bar label is long.
+
+    The label is the chapter's navLabels entry in guide.json, or its heading.
+    The front section has no section-bar entry and is not checked.
+    """
+    warnings = []
+    for relative, line_number, identifier, heading in chapters:
+        if identifier in front_section.FRONT_IDS:
+            continue
+        label = labels.get(identifier) or heading
+        if len(label) <= SECTION_LABEL_LIMIT:
+            continue
+        if identifier in labels:
+            advice = f'Shorten "{identifier}" in navLabels in guide.json'
+        else:
+            advice = ("Shorten the heading, or give the section bar a short label in guide.json: "
+                      f'"navLabels": {{"{identifier}": "..."}}')
+        warnings.append({
+            "code": "SECTION_LABEL_LONG",
+            "file": relative,
+            "message": f"line {line_number}: the section-bar label {label!r} is {len(label)} characters, "
+                       f"more than {SECTION_LABEL_LIMIT}, so the guide's header row may wrap or "
+                       f"scroll. {advice}.",
+        })
+    return warnings
+
+
 def content_targets(root: Path) -> dict[str, tuple[str, int]]:
     """Heading IDs and anchors in content/, mapped to their file and line."""
     targets: dict[str, tuple[str, int]] = {}
@@ -174,7 +218,7 @@ def content_targets(root: Path) -> dict[str, tuple[str, int]]:
             if heading_match:
                 identifier = heading_id(heading_match.group(2))
                 if first_heading and heading_match.group(1) == "#":
-                    identifier = re.sub(r"^\d+-", "", path.stem)
+                    identifier = chapter_heading(heading_match.group(2), path)[1]
                     first_heading = False
                 if identifier:
                     targets.setdefault(identifier, (relative, line_number))
@@ -380,6 +424,8 @@ def run_checks(root: Path, include: list[str] | None = None,
     report.term_uses = term_uses
     anchors: dict[str, tuple[str, int]] = {}
     headings: dict[str, tuple[str, int]] = {}
+    # (file, line, ID, heading text) for each chapter in content/.
+    chapters: list[tuple[str, int, str, str]] = []
 
     for path in maintained_files(root, include or []):
         relative = path.relative_to(root).as_posix()
@@ -424,8 +470,19 @@ def run_checks(root: Path, include: list[str] | None = None,
                 if heading_match:
                     identifier = heading_id(heading_match.group(2))
                     if first_heading and heading_match.group(1) == "#":
-                        identifier = re.sub(r"^\d+-", "", path.stem)
+                        identifier = chapter_heading(heading_match.group(2), path)[1]
                         first_heading = False
+                        chapters.append((relative, line_number, identifier,
+                                         heading_label(heading_match.group(2))))
+                        if identifier != section_id(path):
+                            report.coded_warnings.append({
+                                "code": "CHAPTER_ID_MISMATCH",
+                                "file": relative,
+                                "message": f"line {line_number}: the chapter's heading ID {identifier!r} "
+                                           f"differs from the ID its file name gives, {section_id(path)!r}. "
+                                           f"Rename the file to end in {identifier}.md (and update the "
+                                           f"assembly's include and links to it), so both agree.",
+                            })
                     if identifier:
                         headings.setdefault(identifier, (relative, line_number))
             names, problems = row_anchors(text)
@@ -492,6 +549,8 @@ def run_checks(root: Path, include: list[str] | None = None,
             hosting_config(config)
         except (json.JSONDecodeError, RuntimeError) as error:
             failures.append(f"guide.json: {error}")
+
+    report.coded_warnings.extend(long_section_labels(chapters, config.get("navLabels") or {}))
 
     report.front = front_section.check(root, config.get("documentType") == "Topic Reference")
     for finding in report.front.findings:

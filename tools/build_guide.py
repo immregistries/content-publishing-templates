@@ -88,6 +88,9 @@ MERMAID_BLOCK_PATTERN = re.compile(
     r'<pre class="mermaid"><code>(.*?)</code></pre>', re.DOTALL
 )
 HEADING_PATTERN = re.compile(r"^#\s+(.+?)\s*$", re.MULTILINE)
+# A heading's attribute block, such as {#sops} or {#sops .unnumbered}, and the ID in one.
+HEADING_ATTRIBUTES_PATTERN = re.compile(r"\s*\{([^{}]*)\}\s*$")
+ATTRIBUTE_ID_PATTERN = re.compile(r"(?:^|\s)#([A-Za-z][\w:.-]*)")
 ANCHOR_PATTERN = re.compile(
     r"^\s*<!-- anchor: ([a-z0-9]+(?:-[a-z0-9]+)*) -->\s*$"
 )
@@ -291,7 +294,40 @@ def git_version(root: Path) -> str:
 
 
 def section_id(path: Path) -> str:
+    """The ID a content file's name gives its chapter: the name without its number prefix."""
     return re.sub(r"^\d+-", "", path.stem)
+
+
+def heading_explicit_id(heading: str) -> str | None:
+    """The ID a heading's own attribute block gives it, such as {#sops}, or None."""
+    attributes = HEADING_ATTRIBUTES_PATTERN.search(heading)
+    if not attributes:
+        return None
+    identifier = ATTRIBUTE_ID_PATTERN.search(attributes.group(1))
+    return identifier.group(1) if identifier else None
+
+
+def chapter_heading(heading: str, path: Path) -> tuple[str, str]:
+    """A chapter's level-1 heading with its ID, and that ID.
+
+    A heading that has its own ID keeps it; otherwise the file name gives it.
+    Pandoc reads one attribute block, at the end of the heading, so an ID is
+    added inside a block the heading already has ({.unnumbered}), never after it.
+    """
+    explicit = heading_explicit_id(heading)
+    if explicit:
+        return heading, explicit
+    identifier = section_id(path)
+    attributes = HEADING_ATTRIBUTES_PATTERN.search(heading)
+    if attributes:
+        inner = attributes.group(1).strip()
+        return f"{heading[:attributes.start()]} {{#{identifier} {inner}}}", identifier
+    return f"{heading} {{#{identifier}}}", identifier
+
+
+def first_heading(text: str) -> re.Match[str] | None:
+    """The first level-1 heading in a content file, the chapter's heading."""
+    return HEADING_PATTERN.search(text)
 
 
 def replace_anchors(text: str) -> str:
@@ -384,11 +420,15 @@ def prepared_markdown(
 
     Each change marker becomes a placeholder and is added to markers.
     """
-    anchors = {path.resolve(): section_id(path) for path in paths}
+    texts = {path: path.read_text(encoding="utf-8").strip() for path in paths}
+    anchors = {}
+    for path, text in texts.items():
+        heading = first_heading(text)
+        anchors[path.resolve()] = chapter_heading(heading.group(1), path)[1] if heading else section_id(path)
     markers = [] if markers is None else markers
     parts = []
     for path in paths:
-        text = path.read_text(encoding="utf-8").strip()
+        text = texts[path]
         relative = Path(os.path.relpath(path, root)).as_posix()
         text = replace_change_markers(text, relative, markers)
         text = plain_mermaid_fences(replace_anchors(text))
@@ -396,7 +436,7 @@ def prepared_markdown(
         # its placeholder first so the line still comes just before the table.
         text = ROW_DIRECTIVE_THEN_SLOTS.sub(r"\2\1", text)
         text = HEADING_PATTERN.sub(
-            lambda match: f"# {match.group(1)} {{#{anchors[path.resolve()]}}}",
+            lambda match, source=path: f"# {chapter_heading(match.group(1), source)[0]}",
             text,
             count=1,
         )

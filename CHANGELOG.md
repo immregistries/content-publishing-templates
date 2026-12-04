@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.27.0
+
+- **Fix: chapter heading IDs.** A chapter heading with its own ID, such as
+  `# Standard Operating Procedures {#sops}`, no longer shows `{#sops}` as text
+  in the guide's headings and section bar. The guide keeps the heading's ID, and
+  links to the chapter's file go to it. Before, the guide gave the chapter the
+  ID from its file name, so links to the heading's own ID did not reach it.
+- `check_content.py` warns (`CHAPTER_ID_MISMATCH`) when a chapter heading's ID
+  differs from the ID its file name gives, such as `{#why-context}` in
+  `02-why.md`. Rename the file so the two agree.
+- `check_content.py` warns (`SECTION_LABEL_LONG`) when a chapter's section-bar
+  label, its `navLabels` entry in `guide.json` or else its heading, is over 24
+  characters. Shorten the heading or add a `navLabels` entry. Neither warning
+  fails the check; both are recorded in the guide's build manifest.
+- To adopt: refresh `process/` or `_process/` and rebuild. Where a heading's
+  ID and its file name differ, the chapter's ID in the guide changes from the
+  file name's to the heading's, so comments left on the chapter's opening text
+  under the old ID may show as not placed. Rename files and add `navLabels`
+  as the new warnings say.
+
+**Upgrade impact:** rebuild
+
 ## v0.26.0
 
 - **Review rounds in the web guide.** When InteropHub runs a review round on a

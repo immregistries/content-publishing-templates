@@ -254,7 +254,11 @@ A Topic Reference uses `"Topic Reference"`; see
 [the Topic Reference guidance](../../guidance/TopicReference.md).
 
 Each included content file becomes a section whose ID is its file name without
-the number prefix, so `03-the-concept.md` becomes `#the-concept`. `navLabels`
-gives short names for the section bar; otherwise the section heading is used.
+the number prefix, so `03-the-concept.md` becomes `#the-concept`. A chapter
+heading may give its own ID instead, as in `# The Concept {#concept}`; the
+content check warns (`CHAPTER_ID_MISMATCH`) when the two differ, so rename the
+file to match. `navLabels` gives short names for the section bar; otherwise the
+section heading is used. The content check warns (`SECTION_LABEL_LONG`) about a
+label over 24 characters.
 Links between content files become links within the page, and links to other
 repository files point to GitHub at the version being built.

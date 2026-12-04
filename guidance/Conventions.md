@@ -133,6 +133,11 @@ appendices while the reader is in one. A short label for an appendix, set in
 `navLabels` in `guide.json`, is used in the menu or in that list. Word and HTML
 copies list every appendix in their tables of contents.
 
+Keep each menu label to 24 characters or fewer. A chapter whose heading is
+longer, such as "Standard Operating Procedures", gets a short label in
+`navLabels`, such as `"sops": "SOPs"`; the content check warns about longer
+labels.
+
 ### Ideas
 
 An **idea** is a proposal or subject worth considering, recorded with its
