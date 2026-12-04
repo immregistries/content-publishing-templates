@@ -1,4 +1,5 @@
 [
+  {"version": "v0.29.0", "date": "2026-12-04", "upgradeImpact": "none", "summary": "A Technical Assistance Brief type, for an answer to one jurisdiction or partner's question."},
   {"version": "v0.28.0", "date": "2026-12-04", "upgradeImpact": "content", "summary": "Topic Reference types, starting with the Country Orientation; public Topic References kept in a shared folder and hosted in InteropHub; and everything in content/ must be in the assembly."},
   {"version": "v0.27.0", "date": "2026-12-04", "upgradeImpact": "rebuild", "summary": "Chapter headings keep their own IDs in the guide, and the content check warns about IDs that differ from file names and about long section-bar labels."},
   {"version": "v0.26.0", "date": "2026-12-03", "upgradeImpact": "rebuild", "summary": "Guides on InteropHub show a review round's reviewers a banner, their review, and the round's questions, and take comments on the whole document."},

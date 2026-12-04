@@ -58,7 +58,8 @@ Several workspaces in one folder can share one copy of the templates in a
 `_process/` folder above them (`--shared-process`); see
 [Sharing one copy of the templates](guidance/TopicReference.md#sharing-one-copy-of-the-templates).
 
-A Topic Reference of a particular type, such as a Country Orientation, is
+A Topic Reference of a particular type, such as a Country Orientation or a
+Technical Assistance Brief, is
 created with `--reference-type <id>`, which adds the type's sections and
 products and records the type in `guide.json`; see
 [Topic Reference types](guidance/TopicReference.md#topic-reference-types).

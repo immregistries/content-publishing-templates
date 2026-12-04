@@ -138,6 +138,7 @@ agents.
 |---|---|---|
 | Topic Reference | `general` | What this guidance describes. The type of every Topic Reference that names no other |
 | [Country Orientation](../types/country-orientation/guidance.md) | `country-orientation` | An orientation to a country, or to an organization with regional, local, or worldwide jurisdiction: sections OS-1 to OS-7, a source and confidence level for every claim, and a one-page summary |
+| [Technical Assistance Brief](../types/technical-assistance-brief/guidance.md) | `technical-assistance-brief` | An answer, idea, or proposed approach for one jurisdiction or partner's question: TA-1 The Question, the answer in the topic's own chapters, and TA-2 Applying the Answer. Private |
 
 - **Types are public.** Like the rest of these templates, every type is
   public, because a document kept for internal use today may be shared with

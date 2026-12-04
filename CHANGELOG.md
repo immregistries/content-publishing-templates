@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.29.0
+
+- **Technical Assistance Brief type** (`technical-assistance-brief`,
+  version 1): an answer, idea, or proposed approach written for one
+  jurisdiction or partner's question. Sections TA-1 The Question and TA-2
+  Applying the Answer, each with a fixed heading ID; the answer goes in the
+  topic's own chapters between them. It must be private. Create one with
+  `new_topic_reference.py --reference-type technical-assistance-brief`; see
+  `types/technical-assistance-brief/guidance.md`.
+- To adopt: nothing for existing projects. Refresh `process/` or `_process/`
+  to create a brief.
+
+**Upgrade impact:** none
+
 ## v0.28.0
 
 - **Topic Reference types.** A Topic Reference is the general document type;

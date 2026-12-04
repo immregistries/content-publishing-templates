@@ -59,6 +59,16 @@ class Definitions(unittest.TestCase):
         self.assertEqual("07-connections.md", names["connections"])
         self.assertEqual("85-what-we-dont-know.md", names["what-we-dont-know"])
 
+    def test_technical_assistance_brief_sections(self):
+        brief = reference_types.load("technical-assistance-brief")
+        self.assertEqual("Technical Assistance Brief", brief.name)
+        self.assertEqual(["the-question", "applying-the-answer"], [section.id for section in brief.sections])
+        self.assertEqual(["TA-1", "TA-2"], [section.code for section in brief.sections])
+        self.assertEqual(["private"], brief.visibility)
+        self.assertEqual([], brief.confidence_levels)
+        self.assertEqual({"the-question": "02-the-question.md", "applying-the-answer": "03-applying-the-answer.md"},
+                         brief.file_names())
+
     def test_an_unknown_type_names_the_known_ones(self):
         with self.assertRaises(reference_types.ReferenceTypeError) as caught:
             reference_types.load("no-such-type")
@@ -204,6 +214,54 @@ class CreateAndCheck(unittest.TestCase):
         result = create_orientation(self.base / "c", "--reference-type", "no-such-type", *WORKSPACE)
         self.assertNotEqual(0, result.returncode)
         self.assertIn("unknown Topic Reference type", result.stderr)
+
+
+class TechnicalAssistanceBrief(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.base = Path(self.temp.name).resolve()
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def create(self, target: Path, visibility: str) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            [sys.executable, str(TOOL), str(target), "--no-git", "--visibility", visibility,
+             "--kept-in", "workspace", "--hosting", "interophub", "--hub", "https://example.test/hub",
+             "--location", "Team Dropbox/Requests/Sample", "--title", "Sample Brief", "--topic", "9",
+             "--topic-name", "Sample", "--reference-type", "technical-assistance-brief"],
+            capture_output=True, text=True,
+        )
+
+    def test_a_new_brief_has_its_sections_and_passes_the_check(self):
+        target = self.base / "sample-brief"
+        result = self.create(target, "private")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("Created the private Standing Technical Assistance Brief", result.stdout)
+        guide = json.loads((target / "guide.json").read_text(encoding="utf-8"))
+        self.assertEqual("technical-assistance-brief", guide["referenceType"])
+        self.assertEqual(1, guide["referenceTypeVersion"])
+        self.assertEqual("Question", guide["navLabels"]["the-question"])
+        self.assertEqual("Applying It", guide["navLabels"]["applying-the-answer"])
+        assembly = (target / "SampleBrief.qmd").read_text(encoding="utf-8")
+        self.assertIn("A Technical Assistance Brief", assembly)
+        order = [assembly.index(f"content/{name}") for name in
+                 ["01-related-work.md", "02-the-question.md", "03-applying-the-answer.md",
+                  "90-working-decisions.md"]]
+        self.assertEqual(sorted(order), order)
+        self.assertIn("{#applying-the-answer}",
+                      (target / "content/03-applying-the-answer.md").read_text(encoding="utf-8"))
+
+        report = check_content.run_checks(target, ["INTERNAL-USE.md"])
+        self.assertEqual([], report.failures)
+        codes = [warning["code"] for warning in report.coded_warnings]
+        self.assertNotIn("CURRENT_TO_MISSING", codes)
+        self.assertNotIn("SECTION_LABEL_LONG", codes)
+
+    def test_a_brief_is_private(self):
+        result = self.create(self.base / "public-brief", "public")
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("must be private", result.stderr)
 
 
 class EverythingInContentIsPublished(unittest.TestCase):

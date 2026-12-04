@@ -1,0 +1,30 @@
+{
+  "id": "technical-assistance-brief",
+  "name": "Technical Assistance Brief",
+  "version": 1,
+  "description": "An answer, idea, or proposed approach written for one jurisdiction or partner's question: the question and its context, the answer in the topic's own chapters, and how it applies to the requester. Private, for the requester and the people helping them.",
+  "topicTypes": [
+    "Technical Assistance"
+  ],
+  "visibility": [
+    "private"
+  ],
+  "sections": [
+    {
+      "id": "the-question",
+      "code": "TA-1",
+      "title": "The Question",
+      "navLabel": "Question",
+      "purpose": "Who asked, what they asked, and the situation behind it: their systems, timelines, and constraints, and what a good answer would let them do."
+    },
+    {
+      "id": "applying-the-answer",
+      "code": "TA-2",
+      "title": "Applying the Answer",
+      "navLabel": "Applying It",
+      "purpose": "How the answer applies to the requester's situation: what it would change for them, the choices it leaves to them, and suggested next steps."
+    }
+  ],
+  "products": [],
+  "rules": {}
+}
