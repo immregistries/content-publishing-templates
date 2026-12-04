@@ -1,5 +1,48 @@
 # Changelog
 
+## v0.26.0
+
+- **Review rounds in the web guide.** When InteropHub runs a review round on a
+  guide that uses InteropHub comments, its reviewers see, once signed in:
+  - a slim banner under the header with the round, its label, the deadline in
+    their time zone, their status and comment count, the round's focus, and
+    **Finish my review**. It changes when the round is past due, when their
+    review is complete, and when they step out, and points to the round's
+    label from any other label. It can be collapsed, and stays collapsed for
+    that round.
+  - a **Your review** block at the top of the Review tab, with the same
+    status, the form for their overall comment ("goes directly to" the
+    round's author), and **Not able to review this time** and **Remove me
+    from future review rounds**, each confirmed in the page and undoable. The
+    strip's Review count carries a dot while their review is open.
+    `?lens=review` opens it.
+- **Review questions.** When the hub supports them, a round's questions are
+  marked in teal beside the text they ask about and listed in the Review tab
+  in reading order, with questions on the whole document first. Reviewers
+  answer in the tab (yes/no, choose one, choose any, with an Other box, short
+  or long text, and an optional note), see others' answers and the tally after
+  answering, and can change or clear an answer while the question is open.
+  Drafts are kept in the browser. Required questions not yet answered are
+  listed with links, and a review is complete only once they are answered.
+  The topic team sees every question with its answers, read-only.
+- **Comment on the whole document.** A button at the top of the Comments tab
+  posts a comment on the whole guide. Such comments, and reviewers' overall
+  comments (badged "Overall review, Round n"), are listed first, under
+  **Overall**.
+- Guides read what the hub supports from its `features` list and show none of
+  this against a hub without review rounds (whose review address answers
+  404). Readers who are not on a round's roster see nothing new; local-comments
+  mode is unchanged.
+- **Fix:** the annotations panel's tab bar no longer shrinks out of sight when
+  a tab's list is long.
+- Tests: `tests/review_check.py` drives the reviewer's and the topic team's
+  views in headless Chrome or Edge against the mock hub, which now implements
+  review rounds and questions (`mock_hub.seed_review`).
+- To adopt: refresh `process/` or `_process/`, rebuild, and republish the
+  guide. No content or configuration changes.
+
+**Upgrade impact:** rebuild
+
 ## v0.25.0
 
 - **Row anchors for every table of items.** Guidance now asks for row anchors

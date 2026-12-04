@@ -66,3 +66,21 @@ http://127.0.0.1:8765` adds three versions of the fixture guide: the copy at
 Release), and `output/closed/` is `v0.1.0` (Retired, Closed). Copy the built
 guide into those two folders to try them. `/test/label?label=…&mode=…`
 changes a label's mode directly.
+
+## Review rounds
+
+`review_check.py` drives the reviewer's side of a review round the same way:
+banner states, "Your review", finishing and editing the overall comment,
+step-out links, whole-document comments and the Overall group, an answer of
+each question type, drafts, the topic team's read-only view, a reader outside
+the round, and hubs without `review-questions`, `document-anchor`, or review
+rounds at all. `--screenshots DIR` saves pictures for a visual check.
+
+The mock follows InteropHub's review rounds and questions (API contract 11
+and 12): `GET /api/guide/{document}/review`, the summary, response,
+questions, and answer routes, and `GET .../review-rounds` for authors.
+`server.state.features` is the hub's `features` list; set it to `None` to
+stand in for a hub without review rounds, whose review routes answer 404.
+`mock_hub.seed_review` (or `--seed-review` on the command line) adds an open
+round on the fixture's `main` label, with Test Reader (who must confirm) and
+Dana Reviewer as reviewers and a question of each type.

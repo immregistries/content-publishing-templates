@@ -15,6 +15,7 @@ HELP_PAGE = "/help/topic-reference-authors"
 HELP_CODES = ("invalid_token","insufficient_scope","forbidden","not_found","document_inactive","comments_closed","invalid_request",
               "invalid_field","invalid_state","edit_window_closed","conflict","duplicate","url_not_approved","server_error")
 SCOPE_ORDER = ("comments","topics:read","topics:write")
+FEATURES = ("document-anchor","review-rounds","review-questions")
 DISPOSITIONS = [{"code": "PERSUASIVE", "label": "Persuasive"}, {"code": "PERSUASIVE_MOD", "label": "Persuasive with Modification"}, {"code": "NOT_PERSUASIVE", "label": "Not Persuasive"}]
 
 def now(): return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
@@ -33,6 +34,10 @@ class State:
         # firewall: answer every /api/ request with an HTML page, as a firewall in front of the hub would.
         # token_endpoint: False stands in for a hub older than GET /api/token (contract 3.7), whose 404 is HTML.
         self.firewall=False; self.token_endpoint=True
+        # Review rounds and questions (contract 11, 12). features is the hub's list in GET /api/guide/{document}
+        # (contract 5.1); None leaves the key out, as a hub older than review rounds does, and then the review
+        # routes answer 404. rounds: roundId -> round; questions: questionId -> question (see add_round, add_question).
+        self.features=list(FEATURES); self.rounds={}; self.questions={}; self.next_round_id=1; self.next_question_id=1
 
 class Handler(BaseHTTPRequestHandler):
     server_version="GuideMock/2"
@@ -97,7 +102,7 @@ class Handler(BaseHTTPRequestHandler):
         if len(parts)==4 and parts[:2]==["api","guide"] and parts[3]=="versions":
             self.json(200,{"versions":[dict(uploads[-1],historyCount=len(uploads),earlier=[{k:u[k] for k in ("uploadedAt","uploadedBy","sizeBytes")} for u in reversed(uploads[:-1])]) for uploads in self.state.versions.get(parts[2],{}).values()]}); return
         if len(parts)==3 and parts[:2]==["api","guide"]:
-            self.json(200,{"documentKey":parts[2],"title":"Fixture guide","isActive":self.state.active,"topic":{} if self.state.can_view else None,"permissions":{"canView":self.state.can_view,"canComment":self.state.can_view and self.state.active,"isAuthor":who.get("isAuthor",False)},"user":user,"dispositions":DISPOSITIONS,"editWindowDays":14,"serverTime":now()}); return
+            self.json(200,{"documentKey":parts[2],"title":"Fixture guide","isActive":self.state.active,"topic":{"topicId":7,"url":self.base()+"/es/topic/7"} if self.state.can_view else None,"permissions":{"canView":self.state.can_view,"canComment":self.state.can_view and self.state.active,"isAuthor":who.get("isAuthor",False)},"user":user,"dispositions":DISPOSITIONS,"editWindowDays":14,"serverTime":now(),**({} if self.state.features is None else {"features":list(self.state.features)})}); return
         if len(parts)==4 and parts[:2]==["api","guide"] and parts[3]=="comments":
             if not self.state.can_view: self.error(403,"forbidden","This account cannot view comments."); return
             q=parse_qs(p.query); since=q.get("since",[None])[0]; all_states=q.get("state",[None])[0]=="all"; values=[]
@@ -129,6 +134,7 @@ class Handler(BaseHTTPRequestHandler):
                 row=self.label_object(parts[2],name,author)
                 if author or row["display"] not in ("authors_only","retired"): rows.append(row)
             self.json(200,{"documentKey":parts[2],"labels":rows}); return
+        if len(parts)>=4 and parts[:2]==["api","guide"] and parts[3] in ("review","review-rounds"): self.review_get(parts,p,who); return
         if len(parts)==4 and parts[:2]==["api","guide"] and parts[3]=="review-flags":
             cleared=parse_qs(p.query).get("includeCleared",["false"])[0]=="true"
             self.json(200,{"serverTime":now(),"reviewFlags":[dict(f) for f in self.state.flags.values()] if cleared else self.active_flags()}); return
@@ -167,6 +173,7 @@ class Handler(BaseHTTPRequestHandler):
         if "TEST-FIREWALL-BLOCK" in str(payload.get("text","")):
             # Stand in for a web application firewall in front of the hub: an HTML page, not the hub's JSON.
             page=b"<html><body>Request rejected.</body></html>"; self.send_response(403); self.cors(); self.send_header("Content-Type","text/html"); self.send_header("Content-Length",str(len(page))); self.end_headers(); self.wfile.write(page); return
+        if len(parts)>=6 and parts[:2]==["api","guide"] and parts[3]=="review": self.review_post(parts,payload,who); return
         if len(parts)==4 and parts[:2]==["api","guide"] and parts[3]=="comments": self.add_comment(parts[2],payload,who); return
         if len(parts)==5 and parts[:3]==["api","guide","comments"] and parts[4]=="withdraw": self.withdraw(int(parts[3]),who); return
         if len(parts)==4 and parts[:2]==["api","guide"] and parts[3]=="review-flags": self.set_flag(parts[2],payload,who); return
@@ -247,9 +254,15 @@ class Handler(BaseHTTPRequestHandler):
                 else: self.error(404,"not_found","Comment not found.")
                 return
             if parent["state"] in ("CLOSED","WITHDRAWN") or parent.get("deleted"): self.error(409,"invalid_state","This thread cannot receive replies."); return
-            reply=self.new_item(text,who["user"],parent_id,label); parent["replies"].append(reply); parent["updatedAt"]=reply["updatedAt"]; self.json(201,self.thread(parent,who)); return
-        if not payload.get("anchor") or not isinstance(payload.get("blockIndex"),int): self.error(400,"invalid_field","An anchor and block index are required.","anchor"); return
-        item=self.new_item(text,who["user"],None,label); item.update({"documentKey":document,"anchor":payload["anchor"],"blockIndex":payload["blockIndex"],"snippet":payload.get("snippet"),"state":"OPEN","disposition":None,"changeNote":None,"disposedAt":None,"disposedBy":None,"closedAt":None,"closedBy":None,"replies":[]}); self.state.comments[item["id"]]=item; self.json(201,self.thread(item,who))
+            reply=self.new_item(text,who["user"],parent_id,label); parent["replies"].append(reply); parent["updatedAt"]=reply["updatedAt"]; self.commented(document,who); self.json(201,self.thread(parent,who)); return
+        if payload.get("anchor")=="_document":
+            # A whole-document comment (contract 5.4): no block index and no snippet.
+            if "document-anchor" not in (self.state.features or []): self.error(400,"invalid_field","Choose a place in the document.","anchor"); return
+            for field in ("blockIndex","snippet"):
+                if payload.get(field) is not None: self.error(400,"invalid_field","A whole-document comment has no "+field+".",field); return
+        elif not payload.get("anchor") or not isinstance(payload.get("blockIndex"),int): self.error(400,"invalid_field","An anchor and block index are required.","anchor"); return
+        item=self.new_item(text,who["user"],None,label); item.update({"documentKey":document,"anchor":payload["anchor"],"blockIndex":payload.get("blockIndex"),"snippet":payload.get("snippet"),"state":"OPEN","disposition":None,"changeNote":None,"disposedAt":None,"disposedBy":None,"closedAt":None,"closedBy":None,"replies":[]}); self.state.comments[item["id"]]=item
+        self.commented(document,who); self.json(201,self.thread(item,who))
     def withdraw(self,ident,who):
         found,top=self.find(ident)
         if not found: self.error(404,"not_found","Comment not found."); return
@@ -307,6 +320,7 @@ class Handler(BaseHTTPRequestHandler):
         who=self.identity()
         if not who: return
         parts=urlparse(self.path).path.strip("/").split("/")
+        if len(parts)==8 and parts[:2]==["api","guide"] and parts[3]=="review": self.review_answer(parts,None,who); return
         if parts==["api","guide","token"]: self.state.tokens[self.headers.get("Authorization","")[7:]]["revoked"]=True; self.empty(); return
         if len(parts)==4 and parts[:3]==["api","guide","comments"]:
             if not who.get("isAuthor"): self.error(403,"forbidden","Only an author can delete comments."); return
@@ -331,6 +345,87 @@ class Handler(BaseHTTPRequestHandler):
         existing=next((f for f in self.state.flags.values() if f["documentKey"]==document and f["anchor"]==anchor and not f.get("clearedAt")),None); stamp=now()
         if existing: existing["note"]=note; existing["updatedAt"]=stamp; self.json(200,existing); return
         ident=self.state.next_flag_id; self.state.next_flag_id+=1; flag={"id":ident,"documentKey":document,"anchor":anchor,"note":note,"createdBy":who["user"],"createdAt":stamp,"updatedAt":stamp,"clearedAt":None,"clearedBy":None,"madeOnLabel":label}; self.state.flags[ident]=flag; self.json(201,flag)
+    # ---- Review rounds and questions (contract 11, 12) ----
+    def commented(self,document,who):
+        """A comment or reply by an Invited reviewer accepts the active round (contract 11.1)."""
+        rnd=active_round(self.state,document); uid=who["user"]["userId"]
+        if rnd and uid in rnd["members"] and review_status(self.state,rnd,uid)=="INVITED": accept(rnd,uid)
+    def review_round(self,parts,who,feature="review-rounds"):
+        """The round a review path names, or None with an error sent. A hub without the feature answers 404."""
+        if feature not in (self.state.features or []): self.error(404,"not_found","Not found."); return None
+        if not self.state.can_view: self.error(403,"forbidden","This account cannot view this document."); return None
+        rnd=self.state.rounds.get(int(parts[4])) if parts[4].isdigit() else None
+        if not rnd or rnd["documentKey"]!=parts[2]: self.error(404,"not_found","Review round not found."); return None
+        return rnd
+    def review_get(self,parts,p,who):
+        document=parts[2]; uid=who["user"]["userId"]; author=who.get("isAuthor",False); q=parse_qs(p.query)
+        if parts[3]=="review" and len(parts)==4:
+            self.state.review_reads=getattr(self.state,"review_reads",0)+1
+            if "review-rounds" not in (self.state.features or []): self.error(404,"not_found","Not found."); return
+            label=q.get("label",[None])[0] or (self.resolve_label(document,q["pageUrl"][0]) if q.get("pageUrl") else None)
+            rnd=active_round(self.state,document)
+            self.json(200,{"serverTime":now(),"review":review_body(self.state,rnd,uid,label,self.base(),"review-questions" in self.state.features) if rnd and uid in rnd["members"] else None}); return
+        if parts[3]=="review-rounds" and len(parts)==4:
+            if "review-rounds" not in (self.state.features or []): self.error(404,"not_found","Not found."); return
+            if not author: self.error(403,"forbidden","Your account must be an editor of the topic \"Fixture topic\" to do this."); return
+            rounds=sorted((r for r in self.state.rounds.values() if r["documentKey"]==document),key=lambda r:-r["roundNumber"])
+            self.json(200,{"serverTime":now(),"rounds":[round_summary(self.state,r) for r in rounds]}); return
+        if parts[3]=="review" and len(parts)==6 and parts[5]=="questions":
+            rnd=self.review_round(parts,who,"review-questions")
+            if not rnd: return
+            if not author and (uid not in rnd["members"] or rnd["state"]=="PLANNED"): self.error(403,"forbidden","Only this round's reviewers and the topic team can see its questions."); return
+            shown=("OPEN","RESOLVED","WITHDRAWN") if author else ("OPEN","RESOLVED")
+            self.json(200,{"serverTime":now(),"roundId":rnd["roundId"],"roundNumber":rnd["roundNumber"],"roundState":rnd["state"],
+                           "questions":[question_view(self.state,x,uid,author) for x in round_questions(self.state,rnd,shown)]}); return
+        self.error(404,"not_found","Not found.")
+    def review_post(self,parts,payload,who):
+        if len(parts)==8 and parts[5]=="questions" and parts[7]=="answer": self.review_answer(parts,payload,who); return
+        if len(parts)!=6 or parts[5] not in ("summary","response"): self.error(404,"not_found","Not found."); return
+        rnd=self.review_round(parts,who)
+        if not rnd: return
+        uid=who["user"]["userId"]
+        if uid not in rnd["members"]: self.error(403,"forbidden","You are not a reviewer in this round."); return
+        if rnd["state"] not in ("OPEN","PAST_DUE"): self.error(409,"invalid_state","This review round is not open."); return
+        if parts[5]=="response":
+            response=payload.get("response")
+            if response not in ("accept","not_this_round","opt_out_future"): self.error(400,"invalid_field","Choose accept, not_this_round, or opt_out_future.","response"); return
+            member=rnd["members"][uid]
+            if response=="accept": accept(rnd,uid)
+            else: member["declined"]=True; member["optedOut"]=member.get("optedOut") or response=="opt_out_future"
+            track_completion(self.state,rnd,uid)
+            self.json(200,{"serverTime":now(),"review":review_body(self.state,rnd,uid,None,self.base(),"review-questions" in self.state.features)}); return
+        text=str(payload.get("text","")).strip()
+        if not text or len(text)>4000: self.error(400,"invalid_field","Your overall comment must be between 1 and 4,000 characters.","text"); return
+        ok,label=self.written_on(parts[2],payload)
+        if not ok: return
+        existing=live_summary(self.state,rnd,uid)
+        if existing:
+            if existing["state"]=="CLOSED": self.error(409,"invalid_state","Your overall comment was closed by the author."); return
+            if payload.get("expectedUpdatedAt") is not None and payload["expectedUpdatedAt"]!=existing["updatedAt"]: self.error(409,"conflict","Someone else changed this comment.",current=self.thread(existing,who)); return
+            stamp=now(); existing.update({"text":text,"editedAt":stamp,"updatedAt":stamp}); track_completion(self.state,rnd,uid); self.json(200,self.thread(existing,who)); return
+        item=self.new_item(text,who["user"],None,label)
+        item.update({"documentKey":parts[2],"anchor":"_document","blockIndex":None,"snippet":None,"state":"OPEN","disposition":None,"changeNote":None,"disposedAt":None,"disposedBy":None,"closedAt":None,"closedBy":None,"replies":[],
+                     "reviewRoundId":rnd["roundId"],"editableUntil":"2099-01-01T00:00:00.000Z"})
+        self.state.comments[item["id"]]=item
+        if review_status(self.state,rnd,uid) in ("INVITED","NOT_THIS_ROUND") or rnd["members"][uid].get("declined"): accept(rnd,uid)
+        track_completion(self.state,rnd,uid)
+        self.json(201,self.thread(item,who),{"Location":self.base()+"/api/guide/comments/%d"%item["id"]})
+    def review_answer(self,parts,payload,who):
+        rnd=self.review_round(parts,who,"review-questions")
+        if not rnd: return
+        if parts[5]!="questions" or parts[7]!="answer" or not parts[6].isdigit(): self.error(404,"not_found","Not found."); return
+        question=self.state.questions.get(int(parts[6])); uid=who["user"]["userId"]
+        if not question or question["roundId"]!=rnd["roundId"]: self.error(404,"not_found","Question not found."); return
+        if uid not in rnd["members"]: self.error(403,"forbidden","You are not a reviewer in this round."); return
+        if rnd["state"] not in ("OPEN","PAST_DUE") or question["state"]!="OPEN": self.error(409,"invalid_state","This question is not taking answers."); return
+        if self.settings(parts[2],rnd["label"])["commentMode"]=="closed": self.error(403,"comments_closed","Comments are closed on this version."); return
+        if payload is None:
+            question["answers"].pop(uid,None); question["updatedAt"]=now(); track_completion(self.state,rnd,uid); self.empty(); return
+        field=answer_problem(question,payload)
+        if field: self.error(400,"invalid_field","This answer does not fit the question.",field); return
+        set_answer(self.state,question,who["user"],payload.get("choices") or [],payload.get("otherText"),payload.get("text"),payload.get("note"))
+        accept(rnd,uid); track_completion(self.state,rnd,uid)
+        self.json(200,question_view(self.state,question,uid,who.get("isAuthor",False)))
     # ---- Labels (contract 5.3.1, 5.4.1, 7.5) ----
     def resolve_label(self,document,page):
         parsed=urlparse(page); address=f"{parsed.scheme.lower()}://{parsed.netloc.lower()}{parsed.path}"
@@ -401,6 +496,8 @@ class Handler(BaseHTTPRequestHandler):
     def thread(self,item,who,tombstones=False):
         if item.get("deleted") and tombstones: return {"id":item["id"],"deleted":True,"updatedAt":item["updatedAt"]}
         result=dict(item); open_thread=item["state"] in ("OPEN","DISPOSED"); own=item["author"]["userId"]==who["user"]["userId"] and not self.expired(item) and open_thread; author=who.get("isAuthor",False)
+        rnd=self.state.rounds.get(item.get("reviewRoundId"))
+        result.update({"reviewRoundId":rnd["roundId"] if rnd else None,"reviewRoundNumber":rnd["roundNumber"] if rnd else None,"isReviewSummary":bool(rnd)})
         result["mine"]=item["author"]["userId"]==who["user"]["userId"]; result["permissions"]={"canEdit":own,"canWithdraw":own,"canReply":open_thread,"canDispose":author and open_thread,"canClose":author and item["state"] in ("OPEN","DISPOSED","CLOSED"),"canDelete":author,"canReattach":author}; result["replies"]=[]
         for reply in item["replies"]:
             if reply.get("deleted"):
@@ -431,6 +528,130 @@ class Handler(BaseHTTPRequestHandler):
             if "mode" in q: current["commentMode"]=q["mode"][0]; current["modeSetAt"]=now()
             self.state.labels.setdefault(document,{})[label]=current
         self.json(200,{"ok":True})
+
+# ---- Review rounds and questions (contract 11, 12) ----
+
+def stamp_in(hours): return (datetime.now(timezone.utc)+timedelta(hours=hours)).isoformat(timespec="milliseconds").replace("+00:00","Z")
+
+def add_round(state,document,label,reviewers,closes_in_hours=48,round_state="OPEN",focus=None,author=None,label_url=None,confirm=()):
+    """A review round. reviewers: user objects; confirm: user IDs who must confirm (Invited)."""
+    ident=state.next_round_id; state.next_round_id+=1
+    number=1+sum(1 for r in state.rounds.values() if r["documentKey"]==document)
+    rnd={"roundId":ident,"roundNumber":number,"documentKey":document,"label":label,"labelUrl":label_url,"state":round_state,
+         "startsAt":stamp_in(-6),"remindAt":stamp_in(closes_in_hours-24),"closesAt":stamp_in(closes_in_hours),"openedAt":stamp_in(-6),
+         "focus":focus,"roundAuthor":author or AUTHOR,
+         "members":{u["userId"]:{"user":u,"needsConfirmation":u["userId"] in confirm,"confirmedAt":None,"declined":False,"optedOut":False,"completedAt":None} for u in reviewers}}
+    state.rounds[ident]=rnd; return rnd
+
+def add_question(state,rnd,anchor,text,qtype,options=(),allow_other=False,required=False,block_index=None,snippet=None,question_state="OPEN",resolution_note=None):
+    ident=state.next_question_id; state.next_question_id+=1
+    keyed=[{"key":"yes","text":"Yes"},{"key":"no","text":"No"}] if qtype=="yes_no" else [{"key":"abcdefghijkl"[i],"text":t} for i,t in enumerate(options)]
+    stamp=stamp_in(-5+ident/100)
+    q={"questionId":ident,"roundId":rnd["roundId"],"anchor":anchor,"blockIndex":block_index,"snippet":snippet,"text":text,"type":qtype,"options":keyed,
+       "allowOther":allow_other,"required":required,"state":question_state,"resolutionNote":resolution_note,"resolvedAt":stamp if question_state=="RESOLVED" else None,
+       "resolvedBy":AUTHOR if question_state=="RESOLVED" else None,"copiedFromQuestionId":None,"createdBy":AUTHOR,"createdAt":stamp,"updatedAt":stamp,"answers":{}}
+    state.questions[ident]=q; return q
+
+def set_answer(state,q,user,choices=(),other_text=None,text=None,note=None):
+    old=q["answers"].get(user["userId"]); stamp=now()
+    clean=lambda v: v.strip() if isinstance(v,str) and v.strip() else None
+    q["answers"][user["userId"]]={"user":user,"choices":list(choices),"otherText":clean(other_text),"text":clean(text),"note":clean(note),
+                                  "answeredAt":old["answeredAt"] if old else stamp,"updatedAt":stamp}
+    q["locked"]=True; q["updatedAt"]=stamp
+
+def answer_problem(q,p):
+    """The field an answer gets wrong for its question's type (contract 12.1, 1.2), or None."""
+    kind=q["type"]; choices=p.get("choices"); other=p.get("otherText"); text=p.get("text"); note=p.get("note")
+    if note is not None and (not isinstance(note,str) or len(note)>500): return "note"
+    if kind in ("short_text","long_text"):
+        if choices not in (None,[]): return "choices"
+        if other is not None: return "otherText"
+        if not isinstance(text,str) or not text.strip(): return "text"
+        if len(text.strip())>(200 if kind=="short_text" else 4000) or (kind=="short_text" and "\n" in text): return "text"
+        return None
+    if text is not None: return "text"
+    if not isinstance(choices,list) or len(set(choices))!=len(choices): return "choices"
+    keys={o["key"] for o in q["options"]}|({"other"} if q["allowOther"] else set())
+    if any(c not in keys for c in choices) or (kind!="choose_any" and len(choices)!=1): return "choices"
+    if "other" in choices:
+        if not isinstance(other,str) or not other.strip() or len(other.strip())>200: return "otherText"
+    elif other is not None: return "otherText"
+    return None
+
+def active_round(state,document):
+    return next((r for r in state.rounds.values() if r["documentKey"]==document and r["state"] in ("OPEN","PAST_DUE")),None)
+
+def round_questions(state,rnd,states=("OPEN",)):
+    return sorted((q for q in state.questions.values() if q["roundId"]==rnd["roundId"] and q["state"] in states),key=lambda q:q["createdAt"])
+
+def live_summary(state,rnd,uid):
+    return next((c for c in state.comments.values() if c.get("reviewRoundId")==rnd["roundId"] and c["author"]["userId"]==uid and not c.get("deleted") and c["state"]!="WITHDRAWN"),None)
+
+def counted_comments(state,rnd,uid):
+    """Comments and replies by uid that count toward the round (contract 11.1); summaries do not."""
+    count=0
+    for top in state.comments.values():
+        if top.get("deleted") or top.get("documentKey")!=rnd["documentKey"]: continue
+        for item in ([] if top.get("reviewRoundId") else [top])+top["replies"]:
+            if item["author"]["userId"]==uid and not item.get("deleted") and not item.get("withdrawn") and item.get("state")!="WITHDRAWN" and item["createdAt"]>=rnd["openedAt"]: count+=1
+    return count
+
+def missing_required(state,rnd,uid):
+    return [q["questionId"] for q in round_questions(state,rnd) if q["required"] and uid not in q["answers"]]
+
+def review_status(state,rnd,uid):
+    member=rnd["members"][uid]; summary=live_summary(state,rnd,uid)
+    if summary and not missing_required(state,rnd,uid): return "COMPLETE"
+    if member.get("declined"): return "NOT_THIS_ROUND"
+    answered=any(uid in q["answers"] for q in round_questions(state,rnd,("OPEN","RESOLVED","WITHDRAWN")))
+    active=counted_comments(state,rnd,uid)>0 or summary is not None or answered
+    if member.get("needsConfirmation") and not member.get("confirmedAt") and not active: return "INVITED"
+    return "STARTED" if active else "NOT_STARTED"
+
+def accept(rnd,uid):
+    member=rnd["members"][uid]; member["declined"]=False; member["optedOut"]=False
+    if not member.get("confirmedAt"): member["confirmedAt"]=now()
+
+def track_completion(state,rnd,uid):
+    member=rnd["members"][uid]; done=review_status(state,rnd,uid)=="COMPLETE"
+    if done and not member.get("completedAt"): member["completedAt"]=now()
+    if not done: member["completedAt"]=None
+
+def review_body(state,rnd,uid,page_label,hub,questions=True):
+    """The caller's place in the active round (contract 11.2)."""
+    member=rnd["members"][uid]; summary=live_summary(state,rnd,uid)
+    body={"roundId":rnd["roundId"],"roundNumber":rnd["roundNumber"],"label":rnd["label"],
+          "labelUrl":rnd["labelUrl"] or "%s/guide/open?doc=%s&label=%s"%(hub,rnd["documentKey"],rnd["label"]),
+          "state":rnd["state"],"startsAt":rnd["startsAt"],"remindAt":rnd["remindAt"],"closesAt":rnd["closesAt"],"focus":rnd["focus"],"roundAuthor":rnd["roundAuthor"],
+          "status":review_status(state,rnd,uid),"completedAfterClose":bool(member.get("completedAt") and member["completedAt"]>rnd["closesAt"]),
+          "commentCount":counted_comments(state,rnd,uid),"summaryCommentId":summary["id"] if summary else None,"optedOutOfFuture":bool(member.get("optedOut")),
+          "pageLabel":page_label,"onRoundLabel":bool(page_label) and page_label==rnd["label"]}
+    if questions:
+        open_questions=round_questions(state,rnd); required=[q for q in open_questions if q["required"]]
+        body["questions"]={"total":len(open_questions),"required":len(required),"answered":sum(uid in q["answers"] for q in open_questions),"requiredAnswered":sum(uid in q["answers"] for q in required)}
+        body["missingRequiredQuestionIds"]=missing_required(state,rnd,uid)
+    return body
+
+def round_summary(state,rnd):
+    """A round as the topic team sees it (contract 11.5), with the fields the tests use."""
+    reviewers=[{"user":m["user"],"status":review_status(state,rnd,uid),"commentCount":counted_comments(state,rnd,uid),"missingRequiredQuestionIds":missing_required(state,rnd,uid)} for uid,m in rnd["members"].items()]
+    return {k:rnd[k] for k in ("roundId","roundNumber","label","state","startsAt","remindAt","closesAt","focus","roundAuthor","openedAt")}|{"reviewers":reviewers}
+
+def answer_view(answer): return {k:answer[k] for k in ("choices","otherText","text","note","answeredAt","updatedAt")}
+
+def question_view(state,q,uid,author):
+    """A question as the caller may see it (contract 12.1, 12.2)."""
+    rnd=state.rounds[q["roundId"]]; mine=q["answers"].get(uid); visible=author or mine is not None
+    view={k:q[k] for k in ("questionId","roundId","anchor","blockIndex","snippet","text","type","options","allowOther","required","state","resolutionNote","resolvedAt","resolvedBy","copiedFromQuestionId","createdBy","createdAt","updatedAt")}
+    view.update({"roundNumber":rnd["roundNumber"],"locked":bool(q.get("locked") or q["answers"]),"myAnswer":answer_view(mine) if mine else None,"answersVisible":visible,"tally":None,"answers":None,"notAnsweredBy":None})
+    if visible:
+        waiting=[u for u in rnd["members"] if u not in q["answers"] and review_status(state,rnd,u)!="NOT_THIS_ROUND"]
+        keys=[o["key"] for o in q["options"]]+(["other"] if q["allowOther"] else [])
+        view["tally"]={"answered":len(q["answers"]),"notAnswered":len(waiting),
+                       "choices":[] if q["type"] in ("short_text","long_text") else [{"key":k,"count":sum(k in a["choices"] for a in q["answers"].values())} for k in keys]}
+        view["answers"]=[dict(answer_view(a),user=a["user"]) for a in sorted(q["answers"].values(),key=lambda a:a["answeredAt"])]
+        if author: view["notAnsweredBy"]=[rnd["members"][u]["user"] for u in waiting]
+    return view
 
 # People and data for trying the annotations panel against the test fixture
 # (tests/fixture-project). The browser check signs in as AUTHOR and READER.
@@ -480,9 +701,32 @@ def seed_demo(state, site=None):
                                 "v0.2.0":{"display":"current","commentMode":"release","modeSetAt":published},
                                 "v0.1.0":{"display":"retired","commentMode":"closed","modeSetAt":published}}
 
+def seed_review(state, site="http://127.0.0.1:8765"):
+    """An open review round on the fixture guide's main label (output/guide/), with
+    READER (who must confirm) and OTHER as reviewers, and a question of each type.
+    OTHER has answered the first two. Returns the round and its questions."""
+    document="example-core-document"
+    rnd=add_round(state,document,"main",[READER,OTHER],focus="Check the detail section. We expect one more round in January.",
+                  label_url=site+"/output/guide/",confirm=(READER["userId"],))
+    questions=[
+        add_question(state,rnd,"fixture-introduction","Is the second paragraph clear enough to keep?","yes_no",required=True,block_index=1,
+                     snippet="This second paragraph verifies positions within one anchor area."),
+        add_question(state,rnd,"fx-1","Which status should this row have?","choose_one",["Proposed","Accepted"],allow_other=True,required=True,block_index=0),
+        add_question(state,rnd,"review-item","Which programs does this affect?","choose_any",["Childhood","Adult","Travel"],allow_other=True,block_index=0),
+        add_question(state,rnd,"_document","What one thing would you change?","short_text"),
+        add_question(state,rnd,"detail","What is missing from this section?","long_text"),
+        add_question(state,rnd,"fixture-introduction","Should the introduction name the fixture?","yes_no",question_state="RESOLVED",resolution_note="Decided: yes, in the next version.",block_index=0),
+        add_question(state,rnd,"review-item","A question the author withdrew","yes_no",question_state="WITHDRAWN",block_index=0),
+    ]
+    set_answer(state,questions[0],OTHER,["yes"],note="It reads well.")
+    set_answer(state,questions[1],OTHER,["other"],other_text="Proposed until the call")
+    set_answer(state,questions[5],OTHER,["yes"])
+    return rnd,questions
+
 def serve(port=0,origins=None):
     server=ThreadingHTTPServer(("127.0.0.1",port),Handler); server.state=State(origins or ["http://127.0.0.1:8765"]); return server
 if __name__=="__main__":
-    parser=argparse.ArgumentParser(); parser.add_argument("--port",type=int,default=8766); parser.add_argument("--allow-origin",action="append",default=[]); parser.add_argument("--seed-demo",action="store_true",help="Add sample comments and review flags for the test fixture."); parser.add_argument("--site",help="With --seed-demo: the static server's address, to add the main, release, and closed labels."); args=parser.parse_args(); server=serve(args.port,args.allow_origin or None)
+    parser=argparse.ArgumentParser(); parser.add_argument("--port",type=int,default=8766); parser.add_argument("--allow-origin",action="append",default=[]); parser.add_argument("--seed-demo",action="store_true",help="Add sample comments and review flags for the test fixture."); parser.add_argument("--site",help="With --seed-demo: the static server's address, to add the main, release, and closed labels."); parser.add_argument("--seed-review",action="store_true",help="Add an open review round with questions (see seed_review)."); args=parser.parse_args(); server=serve(args.port,args.allow_origin or None)
     if args.seed_demo: seed_demo(server.state,args.site)
+    if args.seed_review: seed_review(server.state,args.site or "http://127.0.0.1:8765")
     print(f"Mock comments service listening on http://127.0.0.1:{server.server_port}",flush=True); server.serve_forever()

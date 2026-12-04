@@ -273,7 +273,8 @@
   // Everything the guide adds inside a block. Snippets and labels leave it out.
   var ADDED_SELECTOR =
     ".guide-comment-button,.guide-flag-button,.guide-flag-marker," +
-    ".guide-change-marker,.guide-comment-count,.guide-comment-form,.guide-thread";
+    ".guide-change-marker,.guide-comment-count,.guide-comment-form,.guide-thread," +
+    ".guide-question-marker";
 
   function plainText(node) {
     var copy = node.cloneNode(true);
@@ -387,6 +388,9 @@
   // ticks in the margin where something is annotated.
 
   var LENSES = ["comments", "review", "changes"];
+  // The reserved anchor of comments and review questions on the whole
+  // document (InteropHub's API contract 5.4). No block in the page carries it.
+  var DOCUMENT_ANCHOR = "_document";
 
   var annotations = (function () {
     var panel = document.getElementById("guide-annotations");
@@ -415,8 +419,11 @@
     var panelWidth = WIDTH_DEFAULT;
     var filters = { commentsAll: false, mine: false, reviewAll: false };
     var filterListeners = [];
-    var comments = { placed: [], notPlaced: [], unavailable: false };
+    var comments = { placed: [], notPlaced: [], overall: [], unavailable: false };
     var flags = { placed: [], notPlaced: [] };
+    // Review questions (InteropHub review rounds): placed, not placed, and
+    // those on the whole document, listed first in the Review tab.
+    var questions = { placed: [], notPlaced: [], overall: [] };
     var changes = readChangeMarkers();
 
     function remembered() {
@@ -813,14 +820,22 @@
       }
     });
 
-    function renderList(list, placed, notPlaced, emptyText, notPlacedNote) {
+    // leading: an optional group listed before the sections, for items on the
+    // whole document ({title, className, entries}).
+    function renderList(list, placed, notPlaced, emptyText, notPlacedNote, leading) {
       var scroll = panelBody.scrollTop;
       list.textContent = "";
-      if (!placed.length && !notPlaced.length) {
+      var first = leading && leading.entries.length ? leading : null;
+      if (!placed.length && !notPlaced.length && !first) {
         if (emptyText) {
           list.appendChild(element("p", "aira-meta guide-annotation-empty", emptyText));
         }
         return;
+      }
+      if (first) {
+        var lead = groupElement(first.title, null, first.entries);
+        lead.classList.add(first.className);
+        list.appendChild(lead);
       }
       var groups = [];
       placed.slice().sort(inOrder).forEach(function (entry) {
@@ -891,13 +906,18 @@
       });
     }
 
-    function setComments(placed, notPlaced) {
-      comments = { placed: placed, notPlaced: notPlaced, unavailable: false };
+    function setComments(placed, notPlaced, overall) {
+      comments = {
+        placed: placed,
+        notPlaced: notPlaced,
+        overall: overall || [],
+        unavailable: false,
+      };
       renderComments();
     }
 
     function setCommentsUnavailable(title) {
-      comments = { placed: [], notPlaced: [], unavailable: true, title: title };
+      comments = { placed: [], notPlaced: [], overall: [], unavailable: true, title: title };
       renderComments();
     }
 
@@ -912,6 +932,7 @@
     function renderComments() {
       var placed = visibleComments(comments.placed);
       var notPlaced = visibleComments(comments.notPlaced);
+      var overall = visibleComments(comments.overall);
       var filtered = filters.mine || filters.commentsAll;
       renderList(
         lists.comments,
@@ -923,11 +944,12 @@
             ? "No comments match these filters."
             : "No comments yet. Point at a paragraph and choose \u{1F4AC} to add one.",
         "These comments' places in the text were not found. An author can re-attach them.",
+        { title: "Overall", className: "guide-annotation-group--overall", entries: overall },
       );
       // Signed out, the sign-in prompt stands alone.
       commentState.parentElement.hidden = comments.unavailable;
       var openCount = comments.placed
-        .concat(comments.notPlaced)
+        .concat(comments.notPlaced, comments.overall)
         .filter(function (entry) {
           return entry.open !== false && entry.counted !== false;
         }).length;
@@ -1020,18 +1042,38 @@
       });
     }
 
+    function setQuestions(placed, notPlaced, overall) {
+      questions = { placed: placed, notPlaced: notPlaced, overall: overall };
+      renderReview();
+    }
+
+    // While the reader's review is open, the strip's Review count carries a
+    // dot (and says so to screen readers).
+    function setReviewDue(due) {
+      var button = stripButton("review");
+      var dot = button.querySelector(".guide-lens-due");
+      if (due && !dot) {
+        dot = element("span", "guide-lens-due");
+        dot.appendChild(element("span", "aira-visually-hidden", " (your review is open)"));
+        button.appendChild(dot);
+      } else if (!due && dot) {
+        dot.remove();
+      }
+      button.classList.toggle("guide-lens-button--due", !!due);
+    }
+
     function renderReview() {
       var feedback = changes.filter(function (change) {
         return change.marker.level === "feedback";
       });
-      var placed = visibleFlags(flags.placed).concat(
+      var placed = visibleFlags(flags.placed.concat(questions.placed)).concat(
         feedback.filter(function (change) {
           return change.target;
         }).map(function (change) {
           return { target: change.target, element: changeCard(change) };
         }),
       );
-      var notPlaced = visibleFlags(flags.notPlaced).concat(
+      var notPlaced = visibleFlags(flags.notPlaced.concat(questions.notPlaced)).concat(
         feedback.filter(function (change) {
           return !change.target;
         }).map(function (change) {
@@ -1046,8 +1088,18 @@
           ? "Nothing has been flagged for review."
           : "Nothing is flagged for review.",
         "These areas are no longer in the text.",
+        {
+          title: "Whole document",
+          className: "guide-annotation-group--overall",
+          entries: visibleFlags(questions.overall),
+        },
       );
-      var openFlags = flags.placed.concat(flags.notPlaced).filter(function (entry) {
+      var openFlags = flags.placed.concat(
+        flags.notPlaced,
+        questions.placed,
+        questions.notPlaced,
+        questions.overall,
+      ).filter(function (entry) {
         return entry.open !== false && entry.counted !== false;
       }).length;
       setCount("review", openFlags + feedback.length);
@@ -1271,7 +1323,7 @@
           return entry.open !== false;
         })
         .concat(
-          flags.placed.filter(function (entry) {
+          flags.placed.concat(questions.placed).filter(function (entry) {
             return entry.open !== false;
           }),
         );
@@ -1304,6 +1356,8 @@
       setCommentsUnavailable: setCommentsUnavailable,
       setCommentsNote: setCommentsNote,
       setFlags: setFlags,
+      setQuestions: setQuestions,
+      setReviewDue: setReviewDue,
       onFilter: function (listener) {
         filterListeners.push(listener);
       },
@@ -1878,6 +1932,20 @@
     var pollStep = 0;
     var pollDelays = [30000, 60000, 600000, 1800000];
     var auth = readJson(window.localStorage, tokenKey);
+    // Review rounds (contract 11, 12). review is the reader's place in the
+    // active round, or null; questions are that round's, for a reviewer or
+    // the topic team.
+    var review = null;
+    var questions = [];
+    var questionsRoundId = null;
+    var questionsRoundState = null;
+    var teamRound;
+    var summaryEditing = false;
+    var summarySaved = false;
+    var answerEditing = {};
+    // Set once the hub answers 404 for the review address: it has no review
+    // rounds, so the guide stops asking.
+    var reviewUnsupported = false;
 
     toArray(document.querySelectorAll(".guide-local-control")).forEach(
       function (item) {
@@ -1969,6 +2037,7 @@
             writeJson(window.localStorage, tokenKey, null);
             stopPolling();
             threads = [];
+            resetReview();
             renderRemote();
             renderIdentity();
             throw { handled: true, message: "Sign in to comment" };
@@ -2215,7 +2284,70 @@
         schedulePoll(0);
         return stopPolling;
       },
+      addToDocument: function (text) {
+        return request(
+          "/api/guide/" + encodeURIComponent(documentKey) + "/comments",
+          {
+            method: "POST",
+            body: {
+              anchor: DOCUMENT_ANCHOR,
+              blockIndex: null,
+              snippet: null,
+              text: text,
+              pageUrl: pageUrl(),
+            },
+          },
+        );
+      },
+      review: function () {
+        return request(
+          "/api/guide/" + encodeURIComponent(documentKey) + "/review" + commentsQuery(""),
+        );
+      },
+      rounds: function () {
+        return request(
+          "/api/guide/" + encodeURIComponent(documentKey) + "/review-rounds",
+        );
+      },
+      respond: function (roundId, response) {
+        return request(reviewPath(roundId) + "/response", {
+          method: "POST",
+          body: { response: response },
+        });
+      },
+      summary: function (roundId, text, current) {
+        return request(reviewPath(roundId) + "/summary", {
+          method: "POST",
+          body: {
+            text: text,
+            pageUrl: pageUrl(),
+            expectedUpdatedAt: current ? current.updatedAt : undefined,
+          },
+        });
+      },
+      questions: function (roundId) {
+        return request(reviewPath(roundId) + "/questions");
+      },
+      answer: function (question, body) {
+        return request(answerPath(question), { method: "POST", body: body });
+      },
+      clearAnswer: function (question) {
+        return request(answerPath(question), { method: "DELETE" });
+      },
     };
+
+    function reviewPath(roundId) {
+      return "/api/guide/" + encodeURIComponent(documentKey) + "/review/" + roundId;
+    }
+
+    function answerPath(question) {
+      return (
+        reviewPath(question.roundId) +
+        "/questions/" +
+        question.questionId +
+        "/answer"
+      );
+    }
 
     // Cleared flags are fetched only while the Review tab shows All.
     function loadClearedFlags() {
@@ -2344,6 +2476,17 @@
         (item.editedAt ? " · edited" : "");
       meta.appendChild(when);
       node.appendChild(meta);
+      if (!parent && item.isReviewSummary) {
+        node.classList.add("guide-comment--summary");
+        node.appendChild(
+          element(
+            "p",
+            "guide-summary-badge",
+            "Overall review" +
+              (item.reviewRoundNumber ? ", Round " + item.reviewRoundNumber : ""),
+          ),
+        );
+      }
       var body = document.createElement("p");
       body.className = "guide-comment__text";
       body.textContent =
@@ -2465,7 +2608,12 @@
             },
           );
         }
-        if (!parent && permissions.canReattach && !remotePlacement(item)) {
+        if (
+          !parent &&
+          permissions.canReattach &&
+          item.anchor !== DOCUMENT_ANCHOR &&
+          !remotePlacement(item)
+        ) {
           addTool(tools, "Re-attach", function () {
             openReattachForm(node, item);
           });
@@ -2674,11 +2822,15 @@
       } else {
         var placed = [];
         var orphans = [];
+        var overall = [];
         threads.forEach(function (thread) {
           if (thread.state === "CLOSED" && !showClosed) {
             return;
           }
-          var target = remotePlacement(thread);
+          // Whole-document comments, review summaries among them, are listed
+          // first, under Overall; they are never "Not placed".
+          var whole = thread.anchor === DOCUMENT_ANCHOR;
+          var target = whole ? null : remotePlacement(thread);
           var entry = {
             target: target,
             element: openThreads[String(thread.id)] || itemElement(thread, null),
@@ -2686,11 +2838,13 @@
             counted: thread.inScope !== false,
             mine: involvesMe(thread),
           };
-          (target ? placed : orphans).push(entry);
+          (whole ? overall : target ? placed : orphans).push(entry);
         });
-        annotations.setComments(placed, orphans);
+        annotations.setComments(placed, orphans, overall);
       }
       renderReviewFlags(preserveOpenForms);
+      renderWholeDocumentButton();
+      renderReviewUi();
       followRemoteHash();
       if (activeControl && document.body.contains(activeControl)) {
         activeControl.focus({ preventScroll: true });
@@ -3168,6 +3322,7 @@
           reviewFlags = [];
           clearedFlags = [];
           documentInfo = null;
+          resetReview();
           renderRemote();
           renderIdentity();
           if (switchAccount) {
@@ -3204,11 +3359,14 @@
       }
       var form = document.createElement("form");
       form.className = "guide-comment-form";
+      if (options.intro) {
+        form.appendChild(options.intro);
+      }
       var textarea = document.createElement("textarea");
       textarea.className = "aira-textarea";
       textarea.required = true;
       textarea.maxLength = maxLength;
-      textarea.setAttribute("aria-label", label);
+      textarea.setAttribute("aria-label", options.ariaLabel || label);
       var saved = readDraft(options.draft);
       var restored = saved && saved !== (initial || "");
       textarea.value = restored ? saved : initial || "";
@@ -3273,15 +3431,20 @@
       submit.className = "aira-button aira-button--primary aira-button--small";
       submit.textContent = label;
       actions.appendChild(submit);
-      var cancel = document.createElement("button");
-      cancel.type = "button";
-      cancel.className = "aira-button aira-button--ghost aira-button--small";
-      cancel.textContent = "Cancel";
-      cancel.addEventListener("click", function () {
-        form.remove();
-        pruneEmptyHolders();
-      });
-      actions.appendChild(cancel);
+      if (options.cancel !== false) {
+        var cancel = document.createElement("button");
+        cancel.type = "button";
+        cancel.className = "aira-button aira-button--ghost aira-button--small";
+        cancel.textContent = "Cancel";
+        cancel.addEventListener("click", function () {
+          form.remove();
+          pruneEmptyHolders();
+          if (options.onCancel) {
+            options.onCancel();
+          }
+        });
+        actions.appendChild(cancel);
+      }
       form.appendChild(actions);
       form.addEventListener("submit", function (event) {
         event.preventDefault();
@@ -3348,7 +3511,10 @@
           });
       });
       target.appendChild(form);
-      textarea.focus();
+      if (!options.noFocus) {
+        textarea.focus();
+      }
+      return form;
     }
 
     function acceptThread(thread) {
@@ -3365,6 +3531,10 @@
       }
       renderRemote();
       restartPolling();
+      // A reviewer's status and comment count follow their comments.
+      if (review) {
+        loadReview();
+      }
     }
 
     function showStatusError(error) {
@@ -3429,6 +3599,7 @@
           }
           var changed = mergeChanges(result.comments);
           renderRemote(true);
+          loadReview();
           pollStep = changed
             ? 0
             : Math.min(pollStep + 1, pollDelays.length - 1);
@@ -3470,6 +3641,1301 @@
         item.classList.add("guide-comment--target");
         annotations.reveal("comments", item);
       }
+    }
+
+    // ---- Review rounds (InteropHub's API contract 11 and 12) ----
+    // A reader on the active round's roster sees a banner, a "Your review"
+    // block at the top of the Review tab, and the round's questions. The topic
+    // team sees the questions read-only. Everyone else sees nothing new.
+
+    function hasFeature(name) {
+      return !!(
+        documentInfo &&
+        Array.isArray(documentInfo.features) &&
+        documentInfo.features.indexOf(name) !== -1
+      );
+    }
+
+    function resetReview() {
+      review = null;
+      questions = [];
+      questionsRoundId = null;
+      questionsRoundState = null;
+      teamRound = undefined;
+      summaryEditing = false;
+      summarySaved = false;
+      answerEditing = {};
+      reviewUnsupported = false;
+    }
+
+    // A failed read keeps what is shown; the next refresh tries again.
+    function quietly(error) {
+      if (error && error.handled) {
+        return;
+      }
+      window.console.warn("Could not refresh the review round.", error);
+    }
+
+    function missingIfNotFound(error) {
+      if (error && (error.status === 404 || error.status === 403)) {
+        return null;
+      }
+      throw error;
+    }
+
+    function acceptReview(result) {
+      review = result && result.review ? result.review : null;
+    }
+
+    var reviewLoading = null;
+    function loadReview() {
+      if (reviewLoading) {
+        return reviewLoading;
+      }
+      if (!validAuth() || !documentInfo || !documentInfo.permissions.canView) {
+        resetReview();
+        renderReviewUi();
+        return Promise.resolve();
+      }
+      // A hub without review rounds answers 404: there is no round. One
+      // whose features leave out review-rounds is not asked at all.
+      if (
+        reviewUnsupported ||
+        (Array.isArray(documentInfo.features) && !hasFeature("review-rounds"))
+      ) {
+        review = null;
+        questions = [];
+        questionsRoundId = null;
+        renderReviewUi();
+        return Promise.resolve();
+      }
+      reviewLoading = store
+        .review()
+        .then(acceptReview, function (error) {
+          if (error && error.status === 404) {
+            reviewUnsupported = true;
+          }
+          acceptReview(missingIfNotFound(error));
+        })
+        .then(function () {
+          if (!hasFeature("review-questions")) {
+            questionsRoundId = null;
+            questions = [];
+            return null;
+          }
+          if (review) {
+            questionsRoundId = review.roundId;
+            return loadQuestions();
+          }
+          if (isAuthor()) {
+            return findTeamRound().then(loadQuestions);
+          }
+          questionsRoundId = null;
+          questions = [];
+          return null;
+        })
+        .then(renderReviewUi)
+        .catch(quietly)
+        .then(function () {
+          reviewLoading = null;
+        });
+      return reviewLoading;
+    }
+
+    // The topic team reads the active round's questions even when not on its
+    // roster; the round comes from the list of rounds (contract 11.5).
+    function findTeamRound() {
+      if (teamRound !== undefined) {
+        questionsRoundId = teamRound;
+        return Promise.resolve();
+      }
+      return store
+        .rounds()
+        .then(function (result) {
+          return (result.rounds || []).filter(function (round) {
+            return round.state === "OPEN" || round.state === "PAST_DUE";
+          })[0];
+        }, missingIfNotFound)
+        .then(function (round) {
+          teamRound = round ? round.roundId : null;
+          questionsRoundId = teamRound;
+        });
+    }
+
+    function loadQuestions() {
+      if (!questionsRoundId) {
+        questions = [];
+        return Promise.resolve();
+      }
+      var roundId = questionsRoundId;
+      return store
+        .questions(roundId)
+        .then(null, missingIfNotFound)
+        .then(function (result) {
+          if (roundId !== questionsRoundId) {
+            return;
+          }
+          questions = result ? result.questions || [] : [];
+          questionsRoundState = result ? result.roundState : null;
+        });
+    }
+
+    function renderReviewUi() {
+      renderBanner();
+      renderYourReview();
+      renderQuestions();
+      annotations.setReviewDue(reviewIsOpen());
+    }
+
+    function reviewIsOpen() {
+      return !!(
+        review &&
+        review.status !== "COMPLETE" &&
+        review.status !== "NOT_THIS_ROUND"
+      );
+    }
+
+    function canWrite() {
+      return !!(
+        documentInfo &&
+        documentInfo.isActive &&
+        documentInfo.permissions.canComment &&
+        !isClosed()
+      );
+    }
+
+    // Times in the reader's time zone with the month spelled out.
+    function longTime(iso, withTime) {
+      var options = {
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      };
+      if (withTime) {
+        options.hour = "numeric";
+        options.minute = "2-digit";
+        options.timeZoneName = "short";
+      }
+      try {
+        return new Intl.DateTimeFormat(undefined, options).format(new Date(iso));
+      } catch (error) {
+        return iso;
+      }
+    }
+
+    var STATUS_NAMES = {
+      INVITED: "Invited",
+      NOT_STARTED: "Not started",
+      STARTED: "Started",
+      COMPLETE: "Complete",
+      NOT_THIS_ROUND: "Not this round",
+    };
+
+    function statusName() {
+      var name = STATUS_NAMES[review.status] || review.status;
+      return review.status === "COMPLETE" && review.completedAfterClose
+        ? name + " (after close)"
+        : name;
+    }
+
+    function plural(count, one, many) {
+      return count + " " + (count === 1 ? one : many);
+    }
+
+    // "2 of 3 required questions answered", or null when the round asks none.
+    function questionProgress() {
+      var counts = review && review.questions;
+      if (!counts || !counts.total || !hasFeature("review-questions")) {
+        return null;
+      }
+      if (counts.required) {
+        return (
+          counts.requiredAnswered +
+          " of " +
+          plural(counts.required, "required question", "required questions") +
+          " answered"
+        );
+      }
+      return (
+        counts.answered + " of " + plural(counts.total, "question", "questions") + " answered"
+      );
+    }
+
+    function roundName() {
+      return "Round " + review.roundNumber + " (" + review.label + ")";
+    }
+
+    function bannerKey() {
+      return (
+        "content-guide-review-banner:" + hub + ":" + documentKey + ":" + review.roundId
+      );
+    }
+
+    function bannerCollapsed() {
+      try {
+        return window.localStorage.getItem(bannerKey()) === "collapsed";
+      } catch (error) {
+        return false;
+      }
+    }
+
+    function setBannerCollapsed(collapsed) {
+      try {
+        if (collapsed) {
+          window.localStorage.setItem(bannerKey(), "collapsed");
+        } else {
+          window.localStorage.removeItem(bannerKey());
+        }
+      } catch (error) {
+        /* Storage may be disabled; the banner still collapses for this visit. */
+      }
+      renderBanner();
+      var toggle = document.querySelector(".guide-review-banner__toggle");
+      if (toggle) {
+        toggle.focus();
+      }
+    }
+
+    function smallButton(label, className, action) {
+      var button = element(
+        "button",
+        className || "aira-button aira-button--secondary aira-button--small",
+        label,
+      );
+      button.type = "button";
+      button.addEventListener("click", action);
+      return button;
+    }
+
+    function linkButton(label, action) {
+      return smallButton(label, "aira-button aira-button--link", action);
+    }
+
+    // The banner's message for the reader's state (rounds design 6.1).
+    function bannerText() {
+      if (review.status === "NOT_THIS_ROUND") {
+        return (
+          "Thanks for letting us know." +
+          (review.optedOutOfFuture
+            ? " You won't be asked to review this topic again."
+            : " You're not counted as a reviewer for Round " + review.roundNumber + ".")
+        );
+      }
+      if (review.status === "COMPLETE") {
+        return (
+          "Thank you. Your review of Round " +
+          review.roundNumber +
+          " is complete. You can keep commenting or edit your overall comment."
+        );
+      }
+      var progress = questionProgress();
+      var status =
+        " Your status: " +
+        statusName() +
+        ", " +
+        plural(review.commentCount || 0, "comment", "comments") +
+        (progress ? ", " + progress : "") +
+        ".";
+      if (review.state === "PAST_DUE") {
+        return (
+          "The review period for Round " +
+          review.roundNumber +
+          " ended on " +
+          longTime(review.closesAt, false) +
+          ". Your review is still welcome." +
+          status
+        );
+      }
+      return (
+        "You're a reviewer for " +
+        roundName() +
+        ". Please review by " +
+        longTime(review.closesAt, true) +
+        "." +
+        status
+      );
+    }
+
+    function stepOut(response) {
+      return store.respond(review.roundId, response).then(function () {
+        // The question is answered; let the banner and block redraw.
+        toArray(
+          document.querySelectorAll(
+            "#guide-review-banner .guide-confirmation, #guide-your-review .guide-confirmation",
+          ),
+        ).forEach(function (prompt) {
+          prompt.remove();
+        });
+        return loadReview();
+      });
+    }
+
+    // Each step-out asks first, inside the page (never a browser dialog).
+    function stepOutControls(holder) {
+      if (review.status === "NOT_THIS_ROUND") {
+        holder.appendChild(
+          linkButton("Undo", function () {
+            stepOut("accept").catch(showStatusError);
+          }),
+        );
+        return;
+      }
+      holder.appendChild(
+        linkButton("Not able to review this time", function () {
+          openConfirmation(
+            holder,
+            "Step out of " + roundName() + "? You can undo this.",
+            "Not able to review this time",
+            function () {
+              return stepOut("not_this_round");
+            },
+          );
+        }),
+      );
+      holder.appendChild(
+        linkButton("Remove me from future review rounds", function () {
+          openConfirmation(
+            holder,
+            "Step out of this round and of future review rounds for this topic? You can undo this.",
+            "Remove me from future rounds",
+            function () {
+              return stepOut("opt_out_future");
+            },
+          );
+        }),
+      );
+    }
+
+    // From the banner: the finish form, or, once the overall comment is
+    // saved, the questions still to answer (or the comment to edit when the
+    // review is complete).
+    function openFinish() {
+      annotations.open("review");
+      if (review.status === "COMPLETE") {
+        summaryEditing = true;
+      }
+      renderYourReview();
+      var block = document.getElementById("guide-your-review");
+      if (!block) {
+        return;
+      }
+      block.scrollIntoView({ block: "nearest" });
+      var next =
+        block.querySelector(".guide-your-review__finish textarea") ||
+        block.querySelector(".guide-missing-questions__link");
+      if (next) {
+        next.focus();
+      }
+    }
+
+    function renderBanner() {
+      var old = document.getElementById("guide-review-banner");
+      if (!review || !validAuth()) {
+        if (old) {
+          old.remove();
+        }
+        return;
+      }
+      // Keep a banner whose step-out question is being answered.
+      if (old && old.querySelector(".guide-confirmation")) {
+        return;
+      }
+      var collapsed = bannerCollapsed();
+      var state =
+        review.status === "NOT_THIS_ROUND"
+          ? "stepped-out"
+          : review.status === "COMPLETE"
+            ? "complete"
+            : review.state === "PAST_DUE"
+              ? "past-due"
+              : "open";
+      var banner = element(
+        "section",
+        "guide-review-banner guide-review-banner--" +
+          state +
+          (collapsed ? " guide-review-banner--collapsed" : ""),
+      );
+      banner.id = "guide-review-banner";
+      banner.setAttribute("aria-label", "Your review");
+      banner.dataset.state = state;
+      var row = element("div", "guide-review-banner__row");
+      var icon = element("span", "guide-review-banner__icon", "✎");
+      icon.setAttribute("aria-hidden", "true");
+      row.appendChild(icon);
+      row.appendChild(
+        element(
+          "p",
+          "guide-review-banner__text",
+          collapsed
+            ? "Your review of " + roundName() + ": " + statusName() + "."
+            : bannerText(),
+        ),
+      );
+      var actions = element("div", "guide-review-banner__actions");
+      if (!collapsed) {
+        if (review.status === "INVITED") {
+          actions.appendChild(
+            smallButton("I'll review", null, function () {
+              stepOut("accept").catch(showStatusError);
+            }),
+          );
+        }
+        if (state === "open" || state === "past-due") {
+          actions.appendChild(
+            smallButton(
+              "Finish my review",
+              "aira-button aira-button--primary aira-button--small",
+              openFinish,
+            ),
+          );
+        } else if (state === "complete") {
+          actions.appendChild(smallButton("Edit my overall comment", null, openFinish));
+        }
+      }
+      var toggle = smallButton(
+        collapsed ? "Show" : "Hide",
+        "aira-button aira-button--ghost aira-button--small guide-review-banner__toggle",
+        function () {
+          setBannerCollapsed(!collapsed);
+        },
+      );
+      toggle.setAttribute("aria-expanded", collapsed ? "false" : "true");
+      toggle.setAttribute(
+        "aria-label",
+        collapsed ? "Show your review details" : "Hide your review details",
+      );
+      actions.appendChild(toggle);
+      row.appendChild(actions);
+      banner.appendChild(row);
+      if (!collapsed) {
+        var details = element("div", "guide-review-banner__details");
+        if (review.focus && state !== "stepped-out") {
+          details.appendChild(
+            element("p", "guide-review-banner__focus", "Focus: " + review.focus),
+          );
+        }
+        if (!review.onRoundLabel && review.labelUrl && state !== "stepped-out") {
+          var other = element(
+            "p",
+            "guide-review-banner__label",
+            "This round is reviewing " + review.label + ". ",
+          );
+          var open = element("a", "", "Open " + review.label);
+          open.href = review.labelUrl;
+          other.appendChild(open);
+          details.appendChild(other);
+        }
+        if (state !== "complete") {
+          var steps = element("div", "guide-review-banner__steps");
+          stepOutControls(steps);
+          details.appendChild(steps);
+        }
+        if (details.firstChild) {
+          banner.appendChild(details);
+        }
+      }
+      if (old) {
+        old.replaceWith(banner);
+      } else {
+        var header = document.querySelector(".guide-header");
+        if (header) {
+          header.insertAdjacentElement("afterend", banner);
+        } else {
+          content.insertBefore(banner, content.firstChild);
+        }
+      }
+    }
+
+    function questionById(id) {
+      return questions.filter(function (question) {
+        return question.questionId === id;
+      })[0];
+    }
+
+    function revealQuestion(id) {
+      annotations.reveal("review", document.getElementById("review-question-" + id));
+    }
+
+    // Links to the required questions the reader has not answered.
+    function missingList() {
+      var ids = (review && review.missingRequiredQuestionIds) || [];
+      if (!ids.length || !hasFeature("review-questions")) {
+        return null;
+      }
+      var list = element("ul", "guide-missing-questions");
+      ids.forEach(function (id) {
+        var question = questionById(id);
+        var item = element("li");
+        var jump = linkButton(question ? question.text : "Question " + id, function () {
+          revealQuestion(id);
+        });
+        jump.classList.add("guide-missing-questions__link");
+        item.appendChild(jump);
+        list.appendChild(item);
+      });
+      return list;
+    }
+
+    function summaryThread() {
+      if (!review || !review.summaryCommentId) {
+        return null;
+      }
+      return (
+        threads.filter(function (thread) {
+          return thread.id === review.summaryCommentId;
+        })[0] || null
+      );
+    }
+
+    function wantsFinishForm() {
+      return !review.summaryCommentId || summaryEditing;
+    }
+
+    function renderYourReview() {
+      var block = document.getElementById("guide-your-review");
+      if (!review || !validAuth()) {
+        if (block) {
+          block.remove();
+        }
+        return;
+      }
+      if (!block) {
+        block = element("section", "guide-your-review");
+        block.id = "guide-your-review";
+        block.setAttribute("aria-labelledby", "guide-your-review-title");
+        var panel = document.getElementById("guide-tabpanel-review");
+        panel.insertBefore(block, panel.firstChild);
+      }
+      // An open finish form, and a step-out question being answered, are
+      // kept through refreshes.
+      var finish = block.querySelector(":scope > .guide-your-review__finish");
+      var keepFinish = !!(
+        finish &&
+        finish.querySelector(".guide-comment-form") &&
+        wantsFinishForm() &&
+        review.status !== "NOT_THIS_ROUND"
+      );
+      var steps = block.querySelector(":scope > .guide-your-review__steps");
+      var keepSteps = !!(steps && steps.querySelector(".guide-confirmation"));
+      toArray(block.children).forEach(function (child) {
+        if (!(keepFinish && child === finish) && !(keepSteps && child === steps)) {
+          child.remove();
+        }
+      });
+      var title = element("h3", "guide-your-review__title", "Your review");
+      title.id = "guide-your-review-title";
+      block.insertBefore(title, block.firstChild);
+      var at = title;
+      function add(node) {
+        at.insertAdjacentElement("afterend", node);
+        at = node;
+      }
+      add(
+        element(
+          "p",
+          "guide-your-review__status",
+          roundName() +
+            " · " +
+            statusName() +
+            " · " +
+            plural(review.commentCount || 0, "comment", "comments"),
+        ),
+      );
+      add(
+        element(
+          "p",
+          "aira-meta",
+          review.state === "PAST_DUE"
+            ? "The review period ended on " +
+                longTime(review.closesAt, false) +
+                ". Your review is still welcome."
+            : "Please review by " + longTime(review.closesAt, true) + ".",
+        ),
+      );
+      if (review.focus) {
+        add(element("p", "guide-your-review__focus", "Focus: " + review.focus));
+      }
+      var progress = questionProgress();
+      if (progress && review.status !== "NOT_THIS_ROUND") {
+        add(element("p", "guide-your-review__questions", progress + "."));
+        var missing = missingList();
+        if (missing) {
+          add(missing);
+        }
+      }
+      if (review.status === "NOT_THIS_ROUND") {
+        add(
+          element(
+            "p",
+            "guide-your-review__stepped-out",
+            review.optedOutOfFuture
+              ? "You stepped out of this round and of future review rounds for this topic."
+              : "You stepped out of this round.",
+          ),
+        );
+      } else if (keepFinish) {
+        at = finish;
+      } else {
+        finish = element("div", "guide-your-review__finish");
+        add(finish);
+        renderFinish(finish);
+      }
+      if (keepSteps) {
+        return;
+      }
+      steps = element("div", "guide-your-review__steps");
+      if (review.status === "INVITED") {
+        steps.appendChild(
+          smallButton("I'll review", null, function () {
+            stepOut("accept").catch(showStatusError);
+          }),
+        );
+      }
+      if (review.status !== "COMPLETE") {
+        stepOutControls(steps);
+      }
+      if (steps.firstChild) {
+        add(steps);
+      }
+    }
+
+    function summaryIntro() {
+      var intro = element("div", "guide-your-review__intro");
+      intro.appendChild(
+        element(
+          "p",
+          "aira-meta",
+          "Your overall comment goes directly to " +
+            (review.roundAuthor ? review.roundAuthor.displayName : "the round's author") +
+            ", the author for this round.",
+        ),
+      );
+      var missing = missingList();
+      if (missing) {
+        intro.appendChild(
+          element("p", "aira-meta", "To finish, also answer the required questions:"),
+        );
+        intro.appendChild(missing);
+      }
+      return intro;
+    }
+
+    function renderFinish(holder) {
+      var current = summaryThread();
+      if (summarySaved && !wantsFinishForm()) {
+        var missing = missingList();
+        if (missing) {
+          var saved = element("div", "guide-your-review__saved");
+          saved.setAttribute("role", "status");
+          saved.appendChild(
+            element("p", "", "Your overall comment is saved. To finish, answer:"),
+          );
+          saved.appendChild(missing);
+          holder.appendChild(saved);
+        }
+      }
+      if (!wantsFinishForm()) {
+        holder.appendChild(element("p", "guide-your-review__label", "Your overall comment"));
+        holder.appendChild(
+          element(
+            "blockquote",
+            "guide-your-review__summary",
+            current ? current.text || "" : "Your overall comment is saved.",
+          ),
+        );
+        if (current && current.state === "CLOSED") {
+          holder.appendChild(element("p", "aira-meta", "The author has closed it."));
+        } else if (canWrite()) {
+          var tools = element("div", "guide-comment__tools");
+          addTool(tools, "Edit", function () {
+            summaryEditing = true;
+            renderYourReview();
+            var textarea = document.querySelector(
+              "#guide-your-review .guide-your-review__finish textarea",
+            );
+            if (textarea) {
+              textarea.focus();
+            }
+          });
+          holder.appendChild(tools);
+        }
+        return;
+      }
+      if (!canWrite()) {
+        holder.appendChild(
+          element("p", "aira-meta", "Your overall comment cannot be written on this page."),
+        );
+        return;
+      }
+      var roundId = review.roundId;
+      openRemoteForm(
+        holder,
+        current ? "Save overall comment" : "Finish my review",
+        function (value) {
+          return store.summary(roundId, value, current).then(function (thread) {
+            summaryEditing = false;
+            summarySaved = true;
+            if (review) {
+              review.summaryCommentId = thread.id;
+            }
+            return thread;
+          });
+        },
+        current ? current.text : "",
+        true,
+        {
+          draft: "summary:" + roundId,
+          intro: summaryIntro(),
+          ariaLabel: "Your overall comment",
+          noFocus: true,
+          cancel: !!current,
+          onCancel: function () {
+            summaryEditing = false;
+            renderYourReview();
+          },
+        },
+      );
+    }
+
+    // ---- Whole-document comments ----
+
+    function renderWholeDocumentButton() {
+      var holder = document.getElementById("guide-whole-document");
+      var show = !!validAuth() && canWrite() && hasFeature("document-anchor");
+      if (!show) {
+        if (holder) {
+          holder.remove();
+        }
+        return;
+      }
+      if (holder) {
+        return;
+      }
+      holder = element("div", "guide-whole-document");
+      holder.id = "guide-whole-document";
+      var button = smallButton("Comment on the whole document", null, function () {
+        openRemoteForm(
+          holder,
+          "Add comment",
+          function (text) {
+            return store.addToDocument(text).then(function (thread) {
+              acceptThread(thread);
+              annotations.reveal(
+                "comments",
+                document.getElementById("comment-" + thread.id),
+              );
+              return null;
+            });
+          },
+          "",
+          true,
+          { draft: "add:" + DOCUMENT_ANCHOR, ariaLabel: "Comment on the whole document" },
+        );
+      });
+      button.classList.add("guide-whole-document__button");
+      holder.appendChild(button);
+      var note = document.getElementById("guide-label-note");
+      note.parentNode.insertBefore(holder, note);
+    }
+
+    // ---- Review questions ----
+
+    function isQuestionReviewer() {
+      return !!(review && questionsRoundId && review.roundId === questionsRoundId);
+    }
+
+    function canAnswer(question) {
+      return (
+        isQuestionReviewer() &&
+        question.state === "OPEN" &&
+        (questionsRoundState === "OPEN" || questionsRoundState === "PAST_DUE") &&
+        review.status !== "NOT_THIS_ROUND" &&
+        canWrite()
+      );
+    }
+
+    function optionText(question, key) {
+      if (key === "other") {
+        return "Other";
+      }
+      var option = (question.options || []).filter(function (choice) {
+        return choice.key === key;
+      })[0];
+      return option ? option.text : key;
+    }
+
+    function answerText(question, answer) {
+      if (question.type === "short_text" || question.type === "long_text") {
+        return answer.text || "";
+      }
+      if (!answer.choices.length) {
+        return "None of these";
+      }
+      return answer.choices
+        .map(function (key) {
+          return key === "other"
+            ? "Other: " + (answer.otherText || "")
+            : optionText(question, key);
+        })
+        .join("; ");
+    }
+
+    function questionState(question) {
+      if (question.state === "RESOLVED") {
+        return "Resolved";
+      }
+      if (!isQuestionReviewer()) {
+        return "Open";
+      }
+      return question.myAnswer ? "Answered" : "Not answered";
+    }
+
+    // The marker beside the block a question is about, in its own color.
+    function questionMarker(question, inRow) {
+      var marker = element(
+        inRow ? "span" : "div",
+        "guide-question-marker" + (inRow ? " guide-question-marker--row" : ""),
+      );
+      marker.dataset.questionId = String(question.questionId);
+      var badge = element(
+        "button",
+        "guide-question-badge" + (question.myAnswer ? " guide-question-badge--answered" : ""),
+      );
+      badge.type = "button";
+      badge.appendChild(element("span", "", "?")).setAttribute("aria-hidden", "true");
+      badge.appendChild(
+        element(
+          "span",
+          inRow ? "aira-visually-hidden" : "guide-question-badge__label",
+          (question.required ? "Required question" : "Question") +
+            (isQuestionReviewer()
+              ? question.myAnswer
+                ? " · answered"
+                : " · not answered"
+              : ""),
+        ),
+      );
+      if (!inRow) {
+        var text = normalizeRemote(question.text);
+        badge.appendChild(
+          element(
+            "span",
+            "guide-question-badge__text",
+            text.length > 80 ? text.slice(0, 80) + "…" : text,
+          ),
+        );
+      }
+      badge.title = question.text;
+      badge.addEventListener("click", function () {
+        revealQuestion(question.questionId);
+      });
+      marker.appendChild(badge);
+      return marker;
+    }
+
+    function placeMarker(marker, target) {
+      if (isRowBlock(target)) {
+        if (target.cells.length) {
+          target.cells[0].insertBefore(marker, target.cells[0].firstChild);
+        }
+      } else if (/^H[1-6]$/.test(target.tagName)) {
+        target.insertAdjacentElement("afterend", marker);
+      } else {
+        target.parentNode.insertBefore(marker, target);
+      }
+    }
+
+    function tallyElement(question) {
+      var holder = element("div", "guide-question-results");
+      var tally = question.tally;
+      if (tally && tally.choices && tally.choices.length) {
+        var counts = element("ul", "guide-question-tally");
+        tally.choices.forEach(function (choice) {
+          var item = element("li");
+          item.appendChild(
+            element("span", "guide-question-tally__option", optionText(question, choice.key)),
+          );
+          item.appendChild(
+            element("span", "guide-question-tally__count", String(choice.count)),
+          );
+          counts.appendChild(item);
+        });
+        holder.appendChild(counts);
+      }
+      if (tally) {
+        holder.appendChild(
+          element(
+            "p",
+            "aira-meta",
+            plural(tally.answered, "answer", "answers") +
+              (tally.notAnswered ? ", " + tally.notAnswered + " not answered" : "") +
+              ".",
+          ),
+        );
+      }
+      if (question.answers && question.answers.length) {
+        var list = element("ul", "guide-question-answers");
+        question.answers.forEach(function (answer) {
+          var item = element("li");
+          item.appendChild(
+            element("span", "guide-comment__author", person(answer.user) + ": "),
+          );
+          item.appendChild(document.createTextNode(answerText(question, answer)));
+          if (answer.note) {
+            item.appendChild(
+              element("span", "guide-question-answers__note", " (" + answer.note + ")"),
+            );
+          }
+          list.appendChild(item);
+        });
+        holder.appendChild(list);
+      }
+      if (question.notAnsweredBy && question.notAnsweredBy.length) {
+        holder.appendChild(
+          element(
+            "p",
+            "aira-meta",
+            "Not answered by " + question.notAnsweredBy.map(person).join("; ") + ".",
+          ),
+        );
+      }
+      return holder;
+    }
+
+    function questionCard(question) {
+      var card = element(
+        "article",
+        "guide-question-card" +
+          (question.state === "RESOLVED" ? " guide-question-card--resolved" : "") +
+          (question.myAnswer ? " guide-question-card--answered" : ""),
+      );
+      card.id = "review-question-" + question.questionId;
+      var label = element("p", "guide-card-label");
+      label.appendChild(element("span", "", "? ")).setAttribute("aria-hidden", "true");
+      label.appendChild(document.createTextNode("Question"));
+      label.appendChild(
+        element(
+          "span",
+          "guide-question-required",
+          question.required ? "Required" : "Optional",
+        ),
+      );
+      label.appendChild(element("span", "guide-question-state", questionState(question)));
+      card.appendChild(label);
+      card.appendChild(element("p", "guide-question-text", question.text));
+      if (question.state === "RESOLVED" && question.resolutionNote) {
+        card.appendChild(
+          element("p", "guide-question-resolution", "Resolved: " + question.resolutionNote),
+        );
+      }
+      var editing = answerEditing[question.questionId];
+      if (isQuestionReviewer()) {
+        if (question.myAnswer && !editing) {
+          var mine = element("div", "guide-my-answer");
+          mine.appendChild(element("span", "guide-my-answer__label", "Your answer: "));
+          mine.appendChild(document.createTextNode(answerText(question, question.myAnswer)));
+          if (question.myAnswer.note) {
+            mine.appendChild(element("p", "aira-meta", "Note: " + question.myAnswer.note));
+          }
+          card.appendChild(mine);
+          if (canAnswer(question)) {
+            var tools = element("div", "guide-comment__tools");
+            addTool(tools, "Change", function () {
+              answerEditing[question.questionId] = true;
+              renderQuestions();
+              var field = document.querySelector(
+                "#review-question-" +
+                  question.questionId +
+                  " .guide-answer-form :is(input, textarea)",
+              );
+              if (field) {
+                field.focus();
+              }
+            });
+            addTool(tools, "Clear", function () {
+              store
+                .clearAnswer(question)
+                .then(reloadAfterAnswer)
+                .catch(showStatusError);
+            });
+            card.appendChild(tools);
+          }
+        } else if (canAnswer(question)) {
+          card.appendChild(answerForm(question));
+        }
+        if (question.answersVisible) {
+          card.appendChild(tallyElement(question));
+        } else if (!question.myAnswer && question.state === "OPEN") {
+          card.appendChild(
+            element(
+              "p",
+              "aira-meta guide-question-hidden",
+              "Answer to see how others answered.",
+            ),
+          );
+        }
+      } else if (question.answersVisible) {
+        // The topic team: every answer, read-only (rounds design 10.9).
+        card.appendChild(tallyElement(question));
+        if (documentInfo && documentInfo.topic && documentInfo.topic.url) {
+          var where = element("p", "aira-meta");
+          var link = element(
+            "a",
+            "guide-question-manage",
+            "Write and resolve questions in InteropHub",
+          );
+          link.href = documentInfo.topic.url;
+          where.appendChild(link);
+          card.appendChild(where);
+        }
+      }
+      return card;
+    }
+
+    function reloadAfterAnswer() {
+      return loadQuestions()
+        .then(function () {
+          return store.review().then(acceptReview, function (error) {
+            acceptReview(missingIfNotFound(error));
+          });
+        })
+        .then(renderReviewUi);
+    }
+
+    // A form shaped by the question's type (contract 12.1).
+    function answerForm(question) {
+      var id = question.questionId;
+      var draftName = "answer:" + id;
+      var initial = question.myAnswer || { choices: [], otherText: null, text: null, note: null };
+      var restored = null;
+      try {
+        restored = JSON.parse(readDraft(draftName) || "null");
+      } catch (error) {
+        restored = null;
+      }
+      var values = restored || initial;
+      var form = element("form", "guide-answer-form");
+      var fields = element("fieldset", "guide-answer-form__fields");
+      fields.appendChild(element("legend", "aira-visually-hidden", question.text));
+      var otherInput = null;
+      var textInput = null;
+      var single = question.type === "yes_no" || question.type === "choose_one";
+      if (question.type === "short_text" || question.type === "long_text") {
+        var short = question.type === "short_text";
+        textInput = element(short ? "input" : "textarea", short ? "aira-input" : "aira-textarea");
+        if (short) {
+          textInput.type = "text";
+        }
+        textInput.maxLength = short ? 200 : 4000;
+        textInput.name = "text";
+        textInput.setAttribute("aria-label", "Your answer");
+        textInput.value = values.text || "";
+        fields.appendChild(textInput);
+      } else {
+        var options = (question.options || []).slice();
+        if (question.allowOther) {
+          options.push({ key: "other", text: "Other" });
+        }
+        options.forEach(function (option) {
+          var row = element("label", "guide-answer-option");
+          var input = element("input");
+          input.type = single ? "radio" : "checkbox";
+          input.name = "choice-" + id;
+          input.value = option.key;
+          input.checked = (values.choices || []).indexOf(option.key) !== -1;
+          row.appendChild(input);
+          row.appendChild(document.createTextNode(" " + option.text));
+          fields.appendChild(row);
+        });
+        if (question.allowOther) {
+          otherInput = element("input", "aira-input guide-answer-other");
+          otherInput.type = "text";
+          otherInput.maxLength = 200;
+          otherInput.name = "otherText";
+          otherInput.setAttribute("aria-label", "Your other answer");
+          otherInput.value = values.otherText || "";
+          fields.appendChild(otherInput);
+        }
+      }
+      var note = element("input", "aira-input guide-answer-note");
+      note.type = "text";
+      note.maxLength = 500;
+      note.name = "note";
+      note.placeholder = "Note (optional)";
+      note.setAttribute("aria-label", "Note (optional)");
+      note.value = values.note || "";
+      fields.appendChild(note);
+      form.appendChild(fields);
+
+      function chosen() {
+        return toArray(form.querySelectorAll("input[name='choice-" + id + "']:checked")).map(
+          function (input) {
+            return input.value;
+          },
+        );
+      }
+      function syncOther() {
+        if (otherInput) {
+          otherInput.hidden = chosen().indexOf("other") === -1;
+        }
+      }
+      function current() {
+        return {
+          choices: textInput ? [] : chosen(),
+          otherText:
+            otherInput && chosen().indexOf("other") !== -1 ? otherInput.value : null,
+          text: textInput ? textInput.value : null,
+          note: note.value,
+        };
+      }
+      syncOther();
+      if (restored) {
+        var draftNote = element(
+          "p",
+          "aira-meta guide-form-draft",
+          "Restored your unsaved answer. ",
+        );
+        draftNote.appendChild(
+          linkButton("Discard draft", function () {
+            writeDraft(draftName, "");
+            form.dataset.dirty = "";
+            renderQuestions();
+          }),
+        );
+        form.insertBefore(draftNote, fields);
+        form.dataset.dirty = "true";
+      }
+      form.addEventListener("input", function () {
+        form.dataset.dirty = "true";
+        syncOther();
+        writeDraft(draftName, JSON.stringify(current()));
+      });
+      form.addEventListener("change", function () {
+        form.dataset.dirty = "true";
+        syncOther();
+        writeDraft(draftName, JSON.stringify(current()));
+      });
+
+      var error = element("p", "guide-form-error");
+      form.appendChild(error);
+      var actions = element("div", "guide-comment-actions");
+      var submit = element(
+        "button",
+        "aira-button aira-button--primary aira-button--small",
+        question.myAnswer ? "Save answer" : "Answer",
+      );
+      submit.type = "submit";
+      actions.appendChild(submit);
+      if (question.myAnswer) {
+        actions.appendChild(
+          smallButton("Cancel", "aira-button aira-button--ghost aira-button--small", function () {
+            answerEditing[id] = false;
+            writeDraft(draftName, "");
+            form.dataset.dirty = "";
+            renderQuestions();
+          }),
+        );
+      }
+      form.appendChild(actions);
+
+      form.addEventListener("submit", function (event) {
+        event.preventDefault();
+        var value = current();
+        var body = {};
+        if (textInput) {
+          if (!value.text.trim()) {
+            error.textContent = "Write an answer first.";
+            return;
+          }
+          body.text = value.text.trim();
+        } else {
+          if (single && value.choices.length !== 1) {
+            error.textContent = "Choose an answer first.";
+            return;
+          }
+          var other = value.choices.indexOf("other") !== -1;
+          if (other && !(value.otherText || "").trim()) {
+            error.textContent = "Say what your Other answer is.";
+            otherInput.focus();
+            return;
+          }
+          body.choices = value.choices;
+          if (other) {
+            body.otherText = value.otherText.trim();
+          }
+        }
+        if (value.note.trim()) {
+          body.note = value.note.trim();
+        }
+        submit.disabled = true;
+        error.textContent = "";
+        store
+          .answer(question, body)
+          .then(function (updated) {
+            writeDraft(draftName, "");
+            answerEditing[id] = false;
+            form.dataset.dirty = "";
+            questions = questions.map(function (item) {
+              return item.questionId === updated.questionId ? updated : item;
+            });
+            renderQuestions();
+            // The status and counts follow the answer.
+            return store.review().then(function (result) {
+              acceptReview(result);
+              renderReviewUi();
+            }, quietly);
+          })
+          .catch(function (failure) {
+            submit.disabled = false;
+            error.textContent =
+              errorMessage(failure) +
+              (failure && (failure.blocked || failure.network)
+                ? " Your answer is still here and saved in this browser."
+                : "");
+          });
+      });
+      return form;
+    }
+
+    function renderQuestions() {
+      // A card whose answer is being written survives the refresh.
+      var keep = {};
+      toArray(document.querySelectorAll("#guide-list-review .guide-question-card")).forEach(
+        function (card) {
+          var form = card.querySelector(".guide-answer-form");
+          if (form && form.dataset.dirty === "true") {
+            keep[card.id] = card;
+          }
+        },
+      );
+      toArray(content.querySelectorAll(".guide-question-marker")).forEach(function (node) {
+        node.remove();
+      });
+      var placed = [];
+      var notPlaced = [];
+      var overall = [];
+      var shown =
+        validAuth() && !isClosed() && hasFeature("review-questions") ? questions : [];
+      shown.forEach(function (question) {
+        if (question.state === "WITHDRAWN") {
+          return;
+        }
+        var whole = question.anchor === DOCUMENT_ANCHOR;
+        var target = whole ? null : remotePlacement(question);
+        if (target && question.state === "OPEN") {
+          placeMarker(questionMarker(question, isRowBlock(target)), target);
+        }
+        var entry = {
+          target: target,
+          element: keep["review-question-" + question.questionId] || questionCard(question),
+          open: question.state === "OPEN",
+          counted: true,
+          ticks: target ? [target] : [],
+        };
+        (whole ? overall : target ? placed : notPlaced).push(entry);
+      });
+      annotations.setQuestions(placed, notPlaced, overall);
     }
 
     remoteBlocks.forEach(function (block) {
@@ -3546,6 +5012,7 @@
             renderIdentity();
             renderRemote();
             store.subscribe();
+            return loadReview();
           })
           .catch(showStatusError);
       } else {

@@ -1675,6 +1675,18 @@ body.guide-rail-below .guide-rail {
   scrollbar-width: none;
 }
 
+/* The header and tabs keep their height however long the tab's list is;
+   only the body scrolls. (A scrolling tab bar may otherwise shrink to
+   nothing in the panel's column.) */
+.guide-annotations__header,
+.guide-annotations__tabs {
+  flex: none;
+}
+
+.guide-annotations__body {
+  min-height: 0;
+}
+
 .guide-tab-count {
   margin-left: 0.1rem;
   padding: 0 0.3rem;
@@ -1683,5 +1695,344 @@ body.guide-rail-below .guide-rail {
 @media print {
   .guide-content .guide-what-changed .aira-meta {
     display: none;
+  }
+}
+
+/* Review rounds: the reviewer's banner, "Your review" in the Review tab,
+   whole-document comments, and review questions in their own teal. */
+:root {
+  --guide-question: #0f766e;
+  --guide-question-surface: #effaf8;
+  --guide-question-border: #b7e3dc;
+  --guide-review: #005ea8;
+  --guide-review-surface: #eaf4fb;
+}
+
+.guide-review-banner {
+  margin: 0 0 var(--aira-space-4);
+  padding: var(--aira-space-2) var(--aira-space-3);
+  border: 1px solid #b9d6ec;
+  border-left: 5px solid var(--guide-review);
+  border-radius: var(--aira-radius-panel);
+  background: var(--guide-review-surface);
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
+.guide-review-banner--complete {
+  border-color: #b8dcc6;
+  border-left-color: var(--aira-success);
+  background: var(--aira-success-surface);
+}
+
+.guide-review-banner--past-due {
+  border-color: #ecd98a;
+  border-left-color: var(--aira-warning-text);
+  background: var(--aira-warning-surface);
+}
+
+.guide-review-banner--stepped-out {
+  border-color: var(--aira-border);
+  border-left-color: var(--aira-text-muted);
+  background: var(--aira-surface-muted);
+}
+
+.guide-review-banner__row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--aira-space-2);
+}
+
+.guide-review-banner__icon {
+  flex: none;
+  font-size: 1rem;
+  line-height: 1.4;
+}
+
+.guide-review-banner__text {
+  flex: 1 1 auto;
+  margin: 0;
+}
+
+.guide-review-banner__actions {
+  display: flex;
+  flex-wrap: wrap;
+  flex: none;
+  gap: var(--aira-space-1);
+  justify-content: flex-end;
+}
+
+.guide-review-banner__details {
+  margin: var(--aira-space-1) 0 0 1.6rem;
+}
+
+.guide-review-banner__details p {
+  margin: 0 0 var(--aira-space-1);
+}
+
+.guide-review-banner__steps,
+.guide-your-review__steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--aira-space-3);
+  row-gap: var(--aira-space-1);
+  font-size: 0.85rem;
+}
+
+.guide-review-banner .guide-confirmation,
+.guide-your-review .guide-confirmation {
+  flex-basis: 100%;
+}
+
+@media (max-width: 40rem) {
+  .guide-review-banner__row {
+    flex-wrap: wrap;
+  }
+
+  .guide-review-banner__actions {
+    flex-basis: 100%;
+    justify-content: flex-start;
+  }
+
+  .guide-review-banner__details {
+    margin-left: 0;
+  }
+}
+
+/* The strip's Review count carries a dot while the reader's review is open. */
+.guide-lens-due {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-left: 0.2rem;
+  border-radius: 50%;
+  background: var(--aira-yellow);
+  vertical-align: middle;
+}
+
+.guide-your-review {
+  margin: 0 0 var(--aira-space-4);
+  padding: var(--aira-space-3);
+  border: 1px solid #b9d6ec;
+  border-left: 4px solid var(--guide-review);
+  border-radius: var(--aira-radius-panel);
+  background: var(--guide-review-surface);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.guide-your-review p {
+  margin: 0 0 var(--aira-space-2);
+}
+
+.guide-your-review__title {
+  margin: 0 0 var(--aira-space-1);
+  font-size: 1rem;
+}
+
+.guide-your-review__status {
+  font-weight: 700;
+}
+
+.guide-your-review__label {
+  font-weight: 700;
+}
+
+.guide-your-review__summary {
+  margin: 0 0 var(--aira-space-2);
+  padding: var(--aira-space-2);
+  border-left: 3px solid var(--aira-border-strong);
+  background: var(--aira-surface);
+  white-space: pre-wrap;
+}
+
+.guide-your-review__saved {
+  margin: 0 0 var(--aira-space-2);
+  padding: var(--aira-space-2);
+  border-radius: var(--aira-radius-control);
+  background: var(--aira-warning-surface);
+}
+
+.guide-missing-questions {
+  margin: 0 0 var(--aira-space-2);
+  padding-left: 1.2rem;
+}
+
+.guide-missing-questions .aira-button--link {
+  text-align: left;
+  white-space: normal;
+}
+
+.guide-whole-document {
+  margin: 0 0 var(--aira-space-3);
+}
+
+/* Overall: whole-document comments and questions, before the sections. */
+.guide-annotation-group--overall > .guide-annotation-group__title {
+  color: var(--guide-review);
+}
+
+.guide-summary-badge {
+  display: inline-block;
+  margin: 0 0 var(--aira-space-1);
+  padding: 0.05rem 0.5rem;
+  border-radius: 999px;
+  background: var(--guide-review);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+/* Review question markers show in the Review lens, like review flags. */
+.guide-question-marker {
+  display: none;
+  position: relative;
+  margin: 0 0 var(--aira-space-2);
+}
+
+.guide-lens-review .guide-question-marker {
+  display: block;
+}
+
+.guide-lens-review .guide-question-marker--row {
+  display: inline-block;
+}
+
+.guide-question-marker--row {
+  margin: 0 var(--aira-space-1) 0 0;
+  vertical-align: top;
+}
+
+.guide-question-badge {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--aira-space-1);
+  max-width: 100%;
+  padding: 0.15rem 0.6rem;
+  border: 2px solid var(--guide-question);
+  border-radius: 999px;
+  background: var(--guide-question);
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+}
+
+.guide-question-badge--answered {
+  background: var(--guide-question-surface);
+  color: var(--guide-question);
+}
+
+.guide-question-marker--row .guide-question-badge {
+  padding: 0.05rem 0.4rem;
+}
+
+.guide-question-badge:focus-visible {
+  outline: 3px solid var(--aira-focus);
+  outline-offset: 2px;
+}
+
+.guide-question-badge__text {
+  overflow: hidden;
+  font-weight: 400;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.guide-question-card {
+  padding: var(--aira-space-2) var(--aira-space-3);
+  border: 1px solid var(--guide-question-border);
+  border-left: 4px solid var(--guide-question);
+  border-radius: var(--aira-radius-panel);
+  background: var(--guide-question-surface);
+  line-height: 1.45;
+}
+
+.guide-question-card--resolved {
+  border-color: var(--aira-border);
+  border-left-color: var(--aira-text-muted);
+  background: var(--aira-surface-muted);
+}
+
+.guide-question-card p {
+  margin: 0 0 var(--aira-space-1);
+}
+
+.guide-question-card .guide-card-label {
+  color: var(--guide-question);
+}
+
+.guide-question-required {
+  margin-left: var(--aira-space-1);
+  font-weight: 600;
+}
+
+.guide-question-state {
+  margin-left: auto;
+  font-weight: 600;
+}
+
+.guide-question-text {
+  font-weight: 700;
+}
+
+.guide-question-resolution {
+  padding: var(--aira-space-1) var(--aira-space-2);
+  border-left: 3px solid var(--aira-text-muted);
+  background: var(--aira-surface);
+}
+
+.guide-my-answer {
+  margin: 0 0 var(--aira-space-1);
+}
+
+.guide-my-answer__label {
+  font-weight: 700;
+}
+
+.guide-answer-form__fields {
+  display: grid;
+  gap: var(--aira-space-1);
+  margin: 0 0 var(--aira-space-1);
+  padding: 0;
+  border: 0;
+}
+
+.guide-answer-option {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35rem;
+}
+
+.guide-answer-form textarea {
+  min-height: 5rem;
+}
+
+.guide-question-tally,
+.guide-question-answers {
+  margin: var(--aira-space-1) 0;
+  padding-left: 1.1rem;
+}
+
+.guide-question-tally__count {
+  margin-left: var(--aira-space-2);
+  font-weight: 700;
+}
+
+.guide-question-answers__note {
+  color: var(--aira-text-muted);
+}
+
+.guide-question-card .guide-comment__tools {
+  margin: 0 0 var(--aira-space-1);
+}
+
+@media print {
+  .guide-review-banner,
+  .guide-question-marker {
+    display: none !important;
   }
 }

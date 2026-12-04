@@ -142,6 +142,8 @@ if (-not $browser) {
 if ($browserPath) {
     & $python.Source (Join-Path $PSScriptRoot 'tests/browser_check.py') --browser $browserPath --root $remoteFixture --local-guide $guide
     if ($LASTEXITCODE -ne 0) { throw "Headless browser comments and annotations panel check failed." }
+    & $python.Source (Join-Path $PSScriptRoot 'tests/review_check.py') --browser $browserPath --root $remoteFixture
+    if ($LASTEXITCODE -ne 0) { throw "Headless browser review rounds check failed." }
 } else {
     Write-Host "Chrome or Edge not installed; skipping the headless comments check."
 }

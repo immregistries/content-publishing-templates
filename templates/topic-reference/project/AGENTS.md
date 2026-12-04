@@ -19,6 +19,9 @@
 - Files in `output/` are generated artifacts, not source.
 - Comments made on the web guide, in GitHub issues, in meetings, or on other
   copies are review inputs. Adjudicate accepted changes into `content/`.
+- When working through InteropHub comments after a review round, take the
+  overall reviews for the current round first. `list_comments` marks them
+  with `isReviewSummary` and `reviewRoundId`.
 
 ## Writing the source
 

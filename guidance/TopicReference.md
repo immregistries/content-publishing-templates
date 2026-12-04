@@ -160,6 +160,16 @@ panel list. The service
 checks every action again and reports when another person changed the thread
 first.
 
+When InteropHub runs a review round, its reviewers see a banner and a **Your
+review** block in the Review tab, answer the round's review questions beside
+the text they ask about, and leave one overall comment, which goes to the
+round's author (see "Review rounds" in the
+[web guide README](../templates/guide/README.md#review-rounds)). Anyone may
+also comment on the whole document. When working through comments after a
+round, take the overall reviews for the current round first: they are listed
+first in the guide, under **Overall**, and InteropHub's `list_comments` marks
+them with `isReviewSummary` and `reviewRoundId`.
+
 ## In terms of the process
 
 A Topic Reference is a content project, as described in [the process](Process.md),

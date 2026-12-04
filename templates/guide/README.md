@@ -52,8 +52,8 @@ Comments, review flags, and change markers share one panel.
 
   | Tab | Lists, by section in reading order | Filters |
   |---|---|---|
-  | Comments | Threads with their replies and controls, then "Not placed" | Open / All, Mine |
-  | Review | InteropHub review flags and "feedback wanted" change markers | Open / All (flags) |
+  | Comments | Overall (comments on the whole document), then threads with their replies and controls, then "Not placed" | Open / All, Mine |
+  | Review | Your review (for a round's reviewers), review questions on the whole document, then InteropHub review flags, review questions, and "feedback wanted" change markers | Open / All (flags and questions) |
   | Changes | Every change marker | none |
 
   Each item starts with a link to its place in the text, which scrolls there
@@ -98,6 +98,57 @@ mode (InteropHub's API contract, 5.3.1 and 5.4.1):
 Authors set each label's display state and comment mode on the guide's
 settings page in InteropHub, or when publishing with `publish_guide_to_hub.py
 --display … --comment-mode …`.
+
+## Review rounds
+
+InteropHub can run a review round on a guide that uses InteropHub comments: it
+asks named reviewers to review one label (such as `v0.3.0`) by a stated time,
+optionally with review questions. Rounds are set up, and their emails sent,
+in InteropHub; the guide shows a signed-in reviewer their part. Readers who
+are not on the round's roster see nothing new, and nobody sees a round before
+it opens.
+
+- **Banner.** Under the header, above the status notice: the round and its
+  label, the deadline in the reader's time zone, their status (Invited, Not
+  started, Started, Complete, Not this round), comment count, required
+  questions answered, the round's focus, and **Finish my review**. Past the
+  deadline it says the review is still welcome; once complete it thanks the
+  reader and offers to edit the overall comment. On a different label it adds
+  "This round is reviewing v0.3.0. Open v0.3.0". **Hide** collapses it to
+  one line, remembered per document and round.
+- **Your review.** The top of the Review tab repeats the status, focus, and
+  dates, lists the required questions not yet answered, and holds the form for
+  the reader's **overall comment**, which goes to the round's author. The
+  overall comment is saved even with required questions unanswered; the review
+  is complete once the last one is answered. **Not able to review this time**
+  and **Remove me from future review rounds** ask first, inside the page, and
+  can be undone. An Invited reviewer can also choose **I'll review**, though
+  commenting or answering is enough. The strip's Review count carries a dot
+  while the reader's review is open.
+- **Review questions** (when the hub lists `review-questions`). A teal marker
+  sits beside the block each open question is about; questions on the whole
+  document head the Review tab. Each question card shows Required or Optional
+  and the reader's state, and takes an answer by type: radio buttons for
+  yes/no and choose one, checkboxes for choose any, an Other box when the
+  question allows it, a line or a text area for text, and an optional note.
+  After answering, the reader sees everyone's answers, with names, and the
+  tally; before, only "Answer to see how others answered." Answers can be
+  changed or cleared while the question is open; unsaved answers are kept in
+  the browser. Resolved questions show their resolution note under **All**;
+  withdrawn ones are not shown. The topic team sees every question with its
+  answers and who has not answered, read-only, and writes and resolves
+  questions in InteropHub.
+- **Whole-document comments** (when the hub lists `document-anchor`).
+  **Comment on the whole document**, at the top of the Comments tab, posts a
+  comment on the reserved anchor `_document`. These comments and reviewers'
+  overall comments, badged "Overall review, Round n", are listed first under
+  **Overall**, and work like any other thread.
+
+The guide reads `features` from the hub's document information, and treats a
+`404` from the review address as "no round", so a guide built with this
+release works against an InteropHub without review rounds. Older guides show
+`_document` comments under "Not placed" and no questions; their reviewers can
+finish on InteropHub's "My reviews" page.
 
 ## Change markers
 
