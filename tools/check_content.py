@@ -35,6 +35,18 @@ the guide; one that differs from the ID its file name gives is reported
 (CHAPTER_ID_MISMATCH). A chapter whose section-bar label, its navLabels entry
 in guide.json or else its heading, is over 24 characters is reported
 (SECTION_LABEL_LONG). Neither fails.
+
+Everything in content/ is published, so every Markdown file there, other
+than README.md, must be included by the project's assembly (*.qmd at its
+root); one that is not fails the check. Material not ready to publish stays
+in the working folders outside the Topic Reference.
+
+A Topic Reference is checked against its type (guide.json "referenceType";
+see reference_types.py): a missing or unassembled section of the type, a
+confidence level the type does not have, an unknown type, or a missing
+referenceTypeVersion fails. A section without its "Current to" date
+(CURRENT_TO_MISSING) and a project behind its type's version
+(REFERENCE_TYPE_BEHIND) are warnings.
 """
 
 from __future__ import annotations
@@ -50,6 +62,7 @@ from urllib.parse import unquote
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_core_markdown import (  # noqa: E402
     CHANGE_MARKER_START_PATTERN,
+    INCLUDE_PATTERN,
     ROW_ANCHORS_LIKE_PATTERN,
     ROW_ANCHORS_PATTERN,
     row_anchors,
@@ -57,6 +70,7 @@ from build_core_markdown import (  # noqa: E402
 from build_guide import chapter_heading, hosting_config, section_id  # noqa: E402
 import change_markers  # noqa: E402
 import front_section  # noqa: E402
+import reference_types  # noqa: E402
 
 
 LINK_PATTERN = re.compile(r"(?<!!)\[[^\]]*\]\(([^)\s]+|<[^>]+>)\)|!\[[^\]]*\]\(([^)\s]+|<[^>]+>)\)")
@@ -367,6 +381,18 @@ def ideas_problems(root: Path) -> tuple[list[str], int | None]:
     return failures, open_count
 
 
+def assembled_files(root: Path) -> set[str] | None:
+    """The files the project's assemblies (*.qmd at its root) include, or None without one."""
+    assemblies = sorted(root.glob("*.qmd"))
+    if not assemblies:
+        return None
+    found: set[str] = set()
+    for assembly in assemblies:
+        for relative in INCLUDE_PATTERN.findall(assembly.read_text(encoding="utf-8")):
+            found.add(Path(relative.removeprefix("./")).as_posix())
+    return found
+
+
 def infographic_problems(root: Path) -> tuple[list[str], list[str]]:
     """Check the primary infographic specification. Returns (failures, warnings)."""
     import infographic  # noqa: PLC0415 - infographic imports this module
@@ -426,6 +452,9 @@ def run_checks(root: Path, include: list[str] | None = None,
     headings: dict[str, tuple[str, int]] = {}
     # (file, line, ID, heading text) for each chapter in content/.
     chapters: list[tuple[str, int, str, str]] = []
+    # Each chapter's text by its heading ID, for the type checks.
+    chapter_texts: dict[str, tuple[str, str]] = {}
+    assembled = assembled_files(root)
 
     for path in maintained_files(root, include or []):
         relative = path.relative_to(root).as_posix()
@@ -474,6 +503,7 @@ def run_checks(root: Path, include: list[str] | None = None,
                         first_heading = False
                         chapters.append((relative, line_number, identifier,
                                          heading_label(heading_match.group(2))))
+                        chapter_texts.setdefault(identifier, (relative, text))
                         if identifier != section_id(path):
                             report.coded_warnings.append({
                                 "code": "CHAPTER_ID_MISMATCH",
@@ -512,6 +542,12 @@ def run_checks(root: Path, include: list[str] | None = None,
                 })
 
         if relative.startswith("content/") and path.name != "README.md":
+            if assembled is not None and relative not in assembled:
+                failures.append(
+                    f"{relative}: not included in the assembly. Everything in content/ is published; "
+                    f"include it in the assembly, or move it to the working folders outside the "
+                    f"Topic Reference until it is ready."
+                )
             for pattern in PLACEHOLDER_PATTERNS:
                 for match in pattern.finditer(text):
                     line = text.count("\n", 0, match.start()) + 1
@@ -551,6 +587,11 @@ def run_checks(root: Path, include: list[str] | None = None,
             failures.append(f"guide.json: {error}")
 
     report.coded_warnings.extend(long_section_labels(chapters, config.get("navLabels") or {}))
+
+    if config.get("documentType") == "Topic Reference" or config.get("referenceType"):
+        type_report = reference_types.check(config, chapter_texts, assembled)
+        failures.extend(type_report.failures)
+        report.coded_warnings.extend(type_report.warnings)
 
     report.front = front_section.check(root, config.get("documentType") == "Topic Reference")
     for finding in report.front.findings:

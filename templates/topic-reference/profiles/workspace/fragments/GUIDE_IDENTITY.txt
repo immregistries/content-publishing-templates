@@ -1,2 +1,2 @@
-"topicReferenceType": "workspace",
+"stage": "workspace",
   "location": {{LOCATION_JSON}},

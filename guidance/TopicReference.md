@@ -8,7 +8,12 @@ and that other tools can use.
 It is the most common kind of content project built with these templates. The
 same process and tools can be used for other kinds of documents.
 
-A Topic Reference is one of two types, described in
+A Topic Reference is the general document type. A **Topic Reference type**,
+such as a Country Orientation, describes what one kind of Topic Reference
+holds and the rules it meets; see
+[Topic Reference types](#topic-reference-types).
+
+A Topic Reference is also at one of two stages, described in
 [Workspace and Standing Topic References](#workspace-and-standing-topic-references).
 A **Standing Topic Reference** is a lasting, versioned reference for an
 InteropHub topic. A **Workspace Topic Reference** is kept in a shared folder
@@ -16,9 +21,11 @@ while a topic is still taking shape, without Git, releases, or an InteropHub
 topic.
 
 A Standing Topic Reference's visibility follows its topic's. A public topic's
-Topic Reference is developed and published openly; a private topic's is kept
-in a private repository, or in a shared workspace with no repository, and
-shared only with people who may see the topic. Both use the same source,
+Topic Reference is open to anyone: published with GitHub Pages from a public
+repository, or kept in a shared folder and hosted in InteropHub, where anyone
+with an InteropHub account may read it. A private topic's is kept in a
+private repository, or in a shared workspace with no repository, and shared
+only with people who may see the topic. Both use the same source,
 build, validation, review, and product model. See [Visibility](#visibility)
 and [Where a Standing Topic Reference is kept](#where-a-standing-topic-reference-is-kept).
 
@@ -37,7 +44,7 @@ three stages:
 | | Workspace | Standing |
 |---|---|---|
 | InteropHub topic | None | One, which the guide links back to |
-| Kept in | A shared folder, such as a synced Dropbox folder | A Git repository, public or private; or, for a private topic, a shared folder |
+| Kept in | A shared folder, such as a synced Dropbox folder | A Git repository, public or private; or a shared folder |
 | Shared templates | A copy in `process/`, or one `_process/` shared by the workspaces in a parent folder, recorded in its `PROCESS-VERSION.txt` | The `process/` Git submodule at a release tag; a copy when kept in a shared folder |
 | Identifies a build by | Its build date; the guide shows "Workspace build" and the date | A release tag such as `v0.1.0`; when kept in a shared folder, the same kind of label set in `guide.json` |
 | Products record | `core_built` and `core_location` | `core_release`; when kept in a shared folder, also `core_built` and `core_location` |
@@ -46,11 +53,13 @@ three stages:
 
 What makes a Topic Reference Standing is that it is attached to an InteropHub
 topic as a lasting reference with a named Author, not where its files are
-kept. Both types share the content model: one bounded purpose, one canonical
+kept. Both stages share the content model: one bounded purpose, one canonical
 source, one complete core document, and products traceable to it. The names
 describe permanence, not approval. Either type can hold draft or settled
-material, and the status shown on the page is set separately. Visibility is
-also separate: a Workspace's access follows the rules of the folder it is kept
+material, and the status shown on the page is set separately. The stage is
+`"stage"` in `guide.json` (`"topicReferenceType"` in projects made before
+v0.28.0, still read) and `--stage` for `new_topic_reference.py` (`--type`
+before v0.28.0, still accepted). Visibility is also separate: a Workspace's access follows the rules of the folder it is kept
 in.
 
 Promotion from Workspace to Standing is a deliberate decision, not something
@@ -59,20 +68,24 @@ that happens because a workspace has lasted. See
 
 ### Where a Standing Topic Reference is kept
 
-Where a Standing Topic Reference is kept is a separate choice from its type
-and its visibility. A public one is kept in Git, because public topics are
-developed openly and published with GitHub Pages and releases. A private one
-is kept in Git, or in a shared workspace such as a synced Dropbox folder with
-no repository at all.
+Where a Standing Topic Reference is kept is a separate choice from its stage,
+its type, and its visibility. It is kept in Git, or in a shared workspace such
+as a synced Dropbox folder with no repository at all.
 
-| Type | Kept in | Visibility | Guide hosting |
+| Stage | Kept in | Visibility | Guide hosting |
 |---|---|---|---|
 | Workspace | Shared folder | Follows the folder's access | Built locally |
 | Standing | Git | Public | GitHub Pages |
 | Standing | Git | Private | Built locally, or InteropHub |
-| Standing | Shared folder | Private | InteropHub only |
+| Standing | Shared folder | Public | InteropHub only, for anyone signed in |
+| Standing | Shared folder | Private | InteropHub only, for the topic's readers |
 
-A public Standing Topic Reference is never kept in a shared folder.
+Keep a public one in a shared folder when its source sits beside working
+material that is not ready to release, or never will be, such as research
+notes and meeting records: the source is preserved there, and only what is
+in `content/` is published. Its guide is hosted in InteropHub, where anyone
+may create an account and read it without being approved, and its content is
+licensed CC BY 4.0.
 
 Keep a private one in a shared folder when its material sits beside sensitive
 working sources that must not travel further, its readers are a defined group
@@ -97,7 +110,10 @@ has, and also:
   so the published history is kept in InteropHub even though the folder has
   no source history.
 - **A source boundary.** Working material is listed by title, date, and status
-  in `sources/README.md` and is not copied into `content/`. Keep Topic
+  in `sources/README.md` and is not copied into `content/`. Everything in
+  `content/` is published, and `check_content.py` fails on a file there that
+  the assembly does not include, so drafts and material not ready to release
+  stay in the working folders until they are. Keep Topic
   References in their own folder, apart from raw working material, so the
   folder structure shows the boundary.
 - **Portable output.** The built guide is self-contained and has no local
@@ -109,6 +125,45 @@ Dropbox version history allows recovery from a bad edit, and conflict copies
 show when two people edited one file at once; have one person edit a chapter
 at a time. Validation runs without Git and reports checks that need Git as not
 applicable, never as passed.
+
+## Topic Reference types
+
+A **Topic Reference type** says what one kind of Topic Reference holds: its
+sections, the rules every version must meet, and the products made from it.
+Each type is a folder in [`types/`](../types/) of these templates, with
+`type.json`, read by the tools, and `guidance.md`, for authors and their
+agents.
+
+| Type | ID | Holds |
+|---|---|---|
+| Topic Reference | `general` | What this guidance describes. The type of every Topic Reference that names no other |
+| [Country Orientation](../types/country-orientation/guidance.md) | `country-orientation` | An orientation to a country, or to an organization with regional, local, or worldwide jurisdiction: sections OS-1 to OS-7, a source and confidence level for every claim, and a one-page summary |
+
+- **Types are public.** Like the rest of these templates, every type is
+  public, because a document kept for internal use today may be shared with
+  partners tomorrow. A type says that a kind of document exists and what it
+  holds. It never records a project's decisions, names, or methods; those
+  stay in the project.
+- **A type fixes IDs, not titles.** Each section has a fixed heading ID, such
+  as `{#connections}`, and a default title. A project may retitle a section
+  to suit its subject and readers, keeping the ID.
+- **The project records its type.** `guide.json` names it in
+  `referenceType`, with `referenceTypeVersion`, the version of the type the
+  project was last brought up to. The guide shows the type's name in place of
+  "Topic Reference", and the build manifest records both.
+- **The type is checked on every run.** `check_content.py` fails when one of
+  the type's sections is missing or not in the assembly, when a confidence
+  level is not one of the type's, and when the type is unknown or its version
+  is not recorded. A section without its "Current to" date
+  (`CURRENT_TO_MISSING`) and a project behind its type's version
+  (`REFERENCE_TYPE_BEHIND`) are warnings.
+- **Creating one.** `new_topic_reference.py --reference-type <id>` creates the
+  type's sections, in order after Related Work, with appendices numbered from
+  `85`, briefs for its products, and its short section-bar labels.
+
+A type changes in a release of these templates. Its `version` rises when its
+sections or rules change, and the release's changelog says how to bring a
+project up to it.
 
 ## What a Topic Reference is not
 
@@ -404,7 +459,9 @@ a new Topic Reference builds while it is being written.
 ## Visibility
 
 A Standing project's visibility is chosen when it is created and must match
-its InteropHub topic. A Workspace project has no visibility setting; access
+its InteropHub topic. Public means open to anyone, not without sign-in: a
+public guide hosted in InteropHub is read by anyone signed in, and anyone may
+create an account and verify it without being approved by the topic. A Workspace project has no visibility setting; access
 follows the rules of the folder it is kept in. Linking a private topic to a publicly readable page, or a
 public topic to a private one, is a setup mistake.
 
@@ -416,16 +473,16 @@ both, and `content/` holds only what every reader of the topic may see.
 
 | | Public | Private |
 |---|---|---|
-| Repository | Public | Private, or none when kept in a shared folder |
-| Web guide | Published with GitHub Pages at `/main/`, each release, and `/latest/` | Built locally, or hosted in InteropHub for signed-in topic readers; hosted only in InteropHub when kept in a shared folder |
+| Repository | Public, or none when kept in a shared folder | Private, or none when kept in a shared folder |
+| Web guide | Published with GitHub Pages at `/main/`, each release, and `/latest/`; hosted in InteropHub for anyone signed in when kept in a shared folder | Built locally, or hosted in InteropHub for signed-in topic readers; hosted only in InteropHub when kept in a shared folder |
 | Comments | Local mode, or signed-in comments through InteropHub | Local mode, or signed-in comments when hosted in InteropHub |
 | Linked from the InteropHub topic | Yes, through the topic's Topic Reference registration | Not yet |
-| Licenses | CC BY 4.0 for content and Apache 2.0 for code | None; `INTERNAL-USE.md` restricts use to readers of the topic |
+| Licenses | CC BY 4.0 for content and Apache 2.0 for code; CC BY 4.0 for content when kept in a shared folder | None; `INTERNAL-USE.md` restricts use to readers of the topic |
 | Contribution files | `CONTRIBUTING.md` for an open community, and a code of conduct | `CONTRIBUTING.md` for people who may see the topic |
 | `AGENTS.md` | Public-repository rules | Private-repository rules, or rules for a project kept without a repository |
 
 Everything else, including the content structure, build, validation, review
-records, and products, is the same. A private project kept in a shared folder
+records, and products, is the same. A project kept in a shared folder
 identifies its versions by the label in `guide.json` instead of tags; see
 [Where a Standing Topic Reference is kept](#where-a-standing-topic-reference-is-kept).
 
@@ -616,7 +673,7 @@ published.
   was built, and `core_location`, where the workspace is kept.
   `tools/check_products.py` reports a product for review when a core file was
   modified after that date. Releases begin when the workspace is promoted.
-- A private Standing Topic Reference kept in a shared folder has no tags. Its
+- A Standing Topic Reference kept in a shared folder has no tags. Its
   version label is `version` in `guide.json`, such as `v0.1.0`, set by hand
   and raised before each upload to InteropHub. Its guide shows that label and
   the build date. Each product's manifest records the label as
@@ -692,10 +749,12 @@ and the work is meant to last.
    `publish_guide_to_hub.py --manifest-only` when you release. Tag releases as
    usual.
 
-### Starting a private Standing Topic Reference kept in a shared folder
+### Starting a Standing Topic Reference kept in a shared folder
 
 1. Create the project with the skeleton, in its own folder apart from the
-   working material:
+   working material. Use `--visibility public` for a public topic; it is then
+   licensed CC BY 4.0 instead of carrying `INTERNAL-USE.md`. Add
+   `--reference-type <id>` for a type other than the general one.
 
    ```powershell
    python tools/new_topic_reference.py "<shared folder>\<id>" --visibility private `
@@ -721,7 +780,7 @@ and the work is meant to last.
    folder beside it:
 
    ```powershell
-   python tools/new_topic_reference.py "<shared folder>\<Working Folder>" --type workspace `
+   python tools/new_topic_reference.py "<shared folder>\<Working Folder>" --stage workspace `
        --id <id> --title "<Title>" --location "<where the folder is kept>"
    ```
 
@@ -756,7 +815,7 @@ them are ready to rebuild.
 # Install or refresh the shared copy in the folder that holds the projects.
 python tools/workspace_process.py "<shared folder>" --shared
 # Create a project that uses it; installs one in the parent folder if there is none.
-python tools/new_topic_reference.py "<shared folder>\<id>" --type workspace `
+python tools/new_topic_reference.py "<shared folder>\<id>" --stage workspace `
     --title "<Title>" --location "<where the folder is kept>" --shared-process
 # Switch an existing project: edits its build scripts and _quarto.yml, and
 # removes its own process/ copy.
@@ -771,23 +830,26 @@ python tools/workspace_process.py "<shared folder>\<id>" --use-shared
 Promote a workspace when it has, or belongs to, an InteropHub topic and is to
 be kept as a lasting reference. Before promoting it, confirm the topic and its
 visibility, name the Author who will maintain it, and decide where it will be
-kept. A private one may stay in its shared folder and be promoted in place; a
-public one, or one that needs Git, moves into a repository.
+kept. It may stay in its shared folder and be promoted in place, or move
+into a repository when it needs Git.
 
-#### In place, for a private topic kept in a shared folder
+#### In place, kept in a shared folder
 
-1. Confirm that the topic is private and that the folder holds only the Topic
+1. Confirm the topic's visibility, and that the folder holds only the Topic
    Reference, apart from raw working material.
-2. In `guide.json`, remove `topicReferenceType`, keep `location`, and add
+2. In `guide.json`, remove `stage` (or `topicReferenceType`), keep `location`, and add
    `"interophubTopic": <number>`, `"keptIn": "workspace"`,
    `"version": "v0.1.0"`, `"hosting": "interophub"`, and
    `"comments": {"mode": "interophub", "hub": "<hub base URL>", "document": "<id>"}`.
-   Set `license` to the restricted-use notice,
-   `Restricted to readers of InteropHub topic <number>; not for further distribution`.
+   Add `"visibility": "public"` or `"private"`. For a private topic, set
+   `license` to the restricted-use notice,
+   `Restricted to readers of InteropHub topic <number>; not for further distribution`;
+   for a public one, to `Content licensed CC BY 4.0`.
 3. Compare `README.md`, `AGENTS.md`, `CONTRIBUTING.md`, the status lines in
    `content/`, `products/`, and `review/README.md` with a project made by
-   `new_topic_reference.py --kept-in workspace` in a scratch folder, take its
-   wording, and add its `INTERNAL-USE.md`. Name the Author in `README.md`.
+   `new_topic_reference.py --kept-in workspace` with the same visibility in a
+   scratch folder, take its wording, and add its `INTERNAL-USE.md` (private)
+   or `LICENSE-CONTENT.md` (public). Name the Author in `README.md`.
 4. Record `core_release`, `core_built`, and `core_location` in the manifests
    of products kept from the workspace.
 5. Build, validate, and upload the guide to the topic in InteropHub, labeled
@@ -820,10 +882,11 @@ files with `templates/topic-reference/project/` and
 `templates/topic-reference/profiles/<visibility>/`, rebuild, review, and
 commit.
 
-A Workspace, or a private Standing project kept in a shared folder (profile
-`private-workspace`), adopts a change by refreshing its copy with
+A Workspace, or a Standing project kept in a shared folder (profile
+`public-workspace` or `private-workspace`), adopts a change by refreshing its copy with
 `python tools/workspace_process.py "<workspace folder>"` from a checkout of
 this repository (or a shared `_process/` with `--shared`), comparing its shared files with
 `templates/topic-reference/project/` and
-`templates/topic-reference/profiles/workspace/` or
+`templates/topic-reference/profiles/workspace/`,
+`templates/topic-reference/profiles/public-workspace/`, or
 `templates/topic-reference/profiles/private-workspace/`, rebuilding, and reviewing.

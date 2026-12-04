@@ -1,7 +1,7 @@
 """Create a new Topic Reference project from the shared skeleton.
 
 A Topic Reference is a content project whose bounded purpose is one topic. It
-is one of two types (see guidance/TopicReference.md):
+is at one of two stages (see guidance/TopicReference.md):
 
 - A Standing Topic Reference is a lasting reference for an InteropHub topic,
   kept in Git with releases. --visibility is required and must match the
@@ -15,11 +15,12 @@ is one of two types (see guidance/TopicReference.md):
           --title "Immunization CDS (ImmDS + HALO)" --topic 1 \\
           --topic-name "Immunization CDS (ImmDS + HALO)" --assembly ImmunizationCDS
 
-  A private Standing Topic Reference may instead be kept in a workspace
-  (--kept-in workspace): a shared folder, such as a synced Dropbox folder,
-  with no Git repository, published only by uploading its guide to
+  A Standing Topic Reference, public or private, may instead be kept in a
+  workspace (--kept-in workspace): a shared folder, such as a synced Dropbox
+  folder, with no Git repository, published only by uploading its guide to
   InteropHub. It needs --hosting interophub, --hub, and --location, and takes
-  no --owner. Its version label is set by hand in guide.json.
+  no --owner. Its version label is set by hand in guide.json. A public one is
+  read by anyone signed in to InteropHub and licensed CC BY 4.0.
 
       python tools/new_topic_reference.py "<shared folder>/example-project" --visibility private \\
           --kept-in workspace --hosting interophub --hub https://informatics.immregistries.org/hub \\
@@ -33,11 +34,17 @@ is one of two types (see guidance/TopicReference.md):
   skeleton file would replace an existing file; --id gives the project ID when
   the folder name is not one.
 
-      python tools/new_topic_reference.py "<shared folder>/Survey Idea" --type workspace \\
+      python tools/new_topic_reference.py "<shared folder>/Survey Idea" --stage workspace \\
           --id survey-idea --title "Survey Idea" --location "Team Dropbox/Surveys/Survey Idea"
 
+A Topic Reference also has a type (see tools/reference_types.py and types/):
+the general type unless --reference-type names another, such as
+country-orientation, whose sections, products, and rules are then created and
+recorded in guide.json.
+
 The project is created from templates/topic-reference/project/ and the files of
-its profile in templates/topic-reference/profiles/<public|private|private-workspace|workspace>/.
+its profile in
+templates/topic-reference/profiles/<public|private|public-workspace|private-workspace|workspace>/.
 Each file in the profile's fragments/ directory supplies the value of the
 placeholder named after it. The reading copy is generated. Unless --no-git is
 given, a Standing project becomes a Git repository with this repository added
@@ -60,6 +67,7 @@ import tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import reference_types
 import workspace_process
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -67,13 +75,14 @@ SKELETON = REPO_ROOT / "templates" / "topic-reference"
 TOKEN_PATTERN = re.compile(r"\{\{([A-Z_]+)\}\}")
 RENAMES = {"_gitignore": ".gitignore", "_github": ".github"}
 OPTIONS = ["presentation", "ideas"]
-TYPES = ["standing", "workspace"]
+STAGES = ["standing", "workspace"]
 VISIBILITIES = ["public", "private"]
 HOSTING = ["local", "interophub"]
 KEPT_IN = ["git", "workspace"]
 DEFAULT_SUBTITLES = {
     "public": "A Topic Reference for community discussion",
     "private": "A Topic Reference for discussion among the topic's readers",
+    "public-workspace": "A Topic Reference for community discussion",
     "private-workspace": "A Topic Reference for discussion among the topic's readers",
     "workspace": "A Workspace Topic Reference",
 }
@@ -95,11 +104,19 @@ def arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("target", help="Project directory. For a Standing project its name is the project ID.")
     parser.add_argument(
-        "--type",
-        choices=TYPES,
-        default="standing",
+        "--stage",
+        choices=STAGES,
+        default=None,
         help="standing (the default): Git, releases, and an InteropHub topic. "
         "workspace: a shared folder without Git or an InteropHub topic.",
+    )
+    # The stage was called --type before v0.28.0; that spelling still works.
+    parser.add_argument("--type", dest="legacy_stage", choices=STAGES, default=None, help=argparse.SUPPRESS)
+    parser.add_argument(
+        "--reference-type",
+        default=reference_types.GENERAL,
+        help="The Topic Reference type, one of the folders in types/: general (the default) or, "
+        "for example, country-orientation. Creates the type's sections and products.",
     )
     parser.add_argument(
         "--visibility",
@@ -109,13 +126,14 @@ def arguments() -> argparse.Namespace:
     )
     parser.add_argument(
         "--hosting", choices=HOSTING, default=None,
-        help="Private Standing projects only: local (the default) or interophub.",
+        help="Private Standing projects: local (the default) or interophub. "
+        "Projects kept in a workspace, public or private: interophub.",
     )
     parser.add_argument("--hub", help="Hub base URL; required with --hosting interophub.")
     parser.add_argument(
         "--kept-in", choices=KEPT_IN, default="git",
-        help="Standing projects: git (the default) or workspace. Workspace is only for a private "
-        "project hosted in InteropHub; it has no Git repository.",
+        help="Standing projects: git (the default) or workspace. Workspace is for a project "
+        "hosted in InteropHub, public or private; it has no Git repository.",
     )
     parser.add_argument("--title", required=True, help="Document title.")
     parser.add_argument("--subtitle", help="Document subtitle. Defaults to one for the type and visibility.")
@@ -247,6 +265,45 @@ def add_ideas(target: Path, values: dict[str, str]) -> None:
     guide_path.write_text(json.dumps(guide, indent=2) + "\n", encoding="utf-8", newline="\n")
 
 
+def add_reference_type(target: Path, values: dict[str, str], reference_type) -> None:
+    """Create a type's sections and product briefs, and record the type in guide.json."""
+    names = reference_type.file_names()
+    assembly = target / f"{values['ASSEMBLY']}.qmd"
+    readme = target / "content" / "README.md"
+    guide_path = target / "guide.json"
+    guide = json.loads(guide_path.read_text(encoding="utf-8"))
+    guide["referenceType"] = reference_type.id
+    guide["referenceTypeVersion"] = reference_type.version
+    guidance = f"process/types/{reference_type.id}/guidance.md"
+    for section in reference_type.sections:
+        name = names[section.id]
+        code = f"{section.code} " if section.code else ""
+        lines = [f"# {section.title} {{#{section.id}}}", ""]
+        if section.current_to:
+            lines += ["**Current to:** <!-- CONFIRM: The date this section's information is current to, "
+                      "such as 2026-12-01. -->", ""]
+        lines += [f"<!-- CONFIRM: {code}{section.purpose} See {guidance}. -->", ""]
+        (target / "content" / name).write_text("\n".join(lines), encoding="utf-8", newline="\n")
+        include = f"{{{{< include content/{name} >}}}}\n\n"
+        insert_before(assembly, "{{< include content/90-working-decisions.md >}}", include)
+        insert_before(readme, "| [90-working-decisions.md]",
+                      f"| [{name}]({name}) | {code}{section.title}: {section.purpose} |\n")
+        nav_label = section.nav_label or (section.title.removeprefix("Appendix: ") if section.appendix else None)
+        if nav_label:
+            guide.setdefault("navLabels", {})[section.id] = nav_label
+    guide_path.write_text(json.dumps(guide, indent=2) + "\n", encoding="utf-8", newline="\n")
+    products = target / "products" / "README.md"
+    for product in reference_type.products:
+        folder = target / "products" / product["id"]
+        folder.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(REPO_ROOT / "templates" / "product" / "product-brief.yml", folder / "brief.yml")
+        products.write_text(
+            products.read_text(encoding="utf-8")
+            + f"| [{product['id']}/]({product['id']}/brief.yml) | {product.get('purpose') or product['name']} |\n",
+            encoding="utf-8", newline="\n",
+        )
+
+
 def insert_before(path: Path, marker: str, text: str) -> None:
     content = path.read_text(encoding="utf-8")
     if content.count(marker) != 1:
@@ -296,10 +353,10 @@ def standing_values(args: argparse.Namespace, project_id: str) -> dict[str, str]
         "HUB_URL": (args.hub or INTEROPHUB_HUB_URL).rstrip("/"),
     }
     if args.kept_in == "workspace":
-        if args.visibility != "private" or args.hosting != "interophub":
+        if args.hosting != "interophub":
             raise SystemExit(
-                "Only a private Standing Topic Reference hosted in InteropHub can be kept in a "
-                "workspace: use --visibility private --hosting interophub. Public ones are kept in Git."
+                "A Standing Topic Reference kept in a workspace is published only to InteropHub: "
+                "use --hosting interophub and --hub."
             )
         if args.owner is not None:
             raise SystemExit("A Topic Reference kept in a workspace has no repository, so it takes no --owner.")
@@ -338,7 +395,26 @@ def workspace_values(args: argparse.Namespace) -> dict[str, str]:
 
 def main() -> int:
     args = arguments()
-    workspace = args.type == "workspace"
+    if args.stage and args.legacy_stage and args.stage != args.legacy_stage:
+        raise SystemExit("--type is the old name of --stage; give only --stage.")
+    if args.legacy_stage:
+        print("Note: --type is now --stage; --type still works for now.")
+    args.stage = args.stage or args.legacy_stage or "standing"
+    try:
+        reference_type = reference_types.load(args.reference_type)
+    except reference_types.ReferenceTypeError as error:
+        raise SystemExit(f"--reference-type: {error}")
+    workspace = args.stage == "workspace"
+    if reference_type.id != reference_types.GENERAL and workspace:
+        raise SystemExit(
+            f"A {reference_type.name} is a Standing Topic Reference of its topic; it is not created "
+            "as a Workspace. Give --visibility, --topic, and --topic-name instead of --stage workspace."
+        )
+    if reference_type.visibility and args.visibility and args.visibility not in reference_type.visibility:
+        raise SystemExit(
+            f"A {reference_type.name} must be {' or '.join(reference_type.visibility)}; "
+            f"--visibility is {args.visibility}."
+        )
     # Kept in a shared folder without Git: a Workspace, or a private Standing project kept in a workspace.
     in_workspace = workspace or args.kept_in == "workspace"
     target = Path(args.target).resolve()
@@ -360,12 +436,14 @@ def main() -> int:
     if not re.fullmatch(r"[A-Za-z][A-Za-z0-9]*", assembly):
         raise SystemExit("--assembly must be letters and digits, starting with a letter.")
     profile_name = "workspace" if workspace else (
-        "private-workspace" if args.kept_in == "workspace" else args.visibility
+        f"{args.visibility}-workspace" if args.kept_in == "workspace" else args.visibility
     )
     if not workspace and args.visibility is None:
         raise SystemExit("A Standing Topic Reference needs --visibility, matching its InteropHub topic.")
-    if args.hosting and (workspace or args.visibility != "private"):
-        raise SystemExit("--hosting is only for a private Standing Topic Reference.")
+    if args.hosting and (workspace or (args.visibility != "private" and args.kept_in != "workspace")):
+        raise SystemExit(
+            "--hosting is only for a private Standing Topic Reference, or one kept in a workspace."
+        )
     hosting = args.hosting or ("local" if args.visibility == "private" else None)
     if args.hub and hosting != "interophub":
         raise SystemExit("--hub is only used with --hosting interophub.")
@@ -377,6 +455,8 @@ def main() -> int:
         if not (parsed_hub.scheme == "https" or local_http) or not parsed_hub.netloc or parsed_hub.query or parsed_hub.fragment:
             raise SystemExit("--hub must be an absolute https URL, or http on localhost, without a query or fragment.")
     subtitle = args.subtitle or DEFAULT_SUBTITLES[profile_name]
+    if not args.subtitle and reference_type.id != reference_types.GENERAL:
+        subtitle = subtitle.replace("A Topic Reference", f"A {reference_type.name}", 1)
     check_text("title", args.title)
     check_text("subtitle", subtitle)
 
@@ -398,7 +478,7 @@ def main() -> int:
             guide = json.loads(guide_path.read_text(encoding="utf-8"))
             # Recorded so the build manifest need not infer it from hosting.
             guide["visibility"] = args.visibility
-            if args.visibility == "private":
+            if args.visibility == "private" or args.kept_in == "workspace":
                 guide["hosting"] = hosting
                 if hosting == "interophub":
                     guide["comments"] = {"mode": "interophub", "hub": args.hub.rstrip("/"), "document": project_id}
@@ -409,6 +489,8 @@ def main() -> int:
             add_presentation(staging, values)
         if "ideas" in args.options:
             add_ideas(staging, values)
+        if reference_type.id != reference_types.GENERAL:
+            add_reference_type(staging, values, reference_type)
         target.mkdir(parents=True, exist_ok=True)
         merge_into(staging, target)
 
@@ -431,8 +513,9 @@ def main() -> int:
     elif in_workspace and not args.no_git:
         description = workspace_process.install(target / "process", args.process_ref)
         print(f"Copied the shared templates into process/ at {description}.")
+    kind = "Topic Reference" if reference_type.id == reference_types.GENERAL else reference_type.name
     if args.kept_in == "workspace":
-        print(f"Created the private Standing Topic Reference {project_id}, kept in a workspace, in {target}.")
+        print(f"Created the {args.visibility} Standing {kind} {project_id}, kept in a workspace, in {target}.")
         print("It has no Git repository. Next: resolve the CONFIRM notes, add topic sections to content/,")
         print("run build.ps1, and upload output/guide/index.html to the topic in InteropHub, labeled with")
         print("the version in guide.json and latest. See process/guidance/TopicReference.md.")
@@ -453,7 +536,7 @@ def main() -> int:
         run(["git", "add", "process"], target)
         print(f"Added process/ at {ref}.")
 
-    print(f"Created the {args.visibility} Standing Topic Reference project in {target}.")
+    print(f"Created the {args.visibility} Standing {kind} project in {target}.")
     print("Next: resolve the CONFIRM notes, add topic sections to content/, run build.ps1,")
     print("and open output/guide/index.html. See process/guidance/TopicReference.md.")
     if args.visibility == "private":

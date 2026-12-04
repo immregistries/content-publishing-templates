@@ -1,0 +1,87 @@
+{
+  "id": "country-orientation",
+  "name": "Country Orientation",
+  "version": 1,
+  "description": "An orientation to one country, or to an organization with regional, local, or worldwide jurisdiction, for people who will work with it: its health system, immunization program, information systems, standards, and people in public roles, with a source and a confidence level for every claim.",
+  "topicTypes": [
+    "Country",
+    "Organization"
+  ],
+  "visibility": [
+    "public"
+  ],
+  "sections": [
+    {
+      "id": "health-system",
+      "code": "OS-1",
+      "title": "Country and Health System",
+      "navLabel": "Health System",
+      "purpose": "How care is organized and paid for, the public and private mix, national and subnational authority, and the national digital health strategy and agencies.",
+      "currentTo": true
+    },
+    {
+      "id": "immunization-program",
+      "code": "OS-2",
+      "title": "Immunization Program",
+      "navLabel": "Immunization",
+      "purpose": "Who runs the program, the schedule and who sets it, where vaccines are given, coverage, and current campaigns or changes.",
+      "currentTo": true
+    },
+    {
+      "id": "information-systems",
+      "code": "OS-3",
+      "title": "Information Systems and Data Flow",
+      "navLabel": "Information Systems",
+      "purpose": "Paper and electronic records, the systems in use, whether data are individual or aggregate, patient identity and matching, and how historical doses are recorded and corrected.",
+      "currentTo": true
+    },
+    {
+      "id": "standards-and-policy",
+      "code": "OS-4",
+      "title": "Coding, Standards, and Data Policy",
+      "navLabel": "Standards and Policy",
+      "purpose": "Vaccine code systems and mappings, exchange standards, who governs them, data protection law, and the rules for approving digital tools.",
+      "currentTo": true
+    },
+    {
+      "id": "whos-who",
+      "code": "OS-5",
+      "title": "Who's Who",
+      "navLabel": "Who's Who",
+      "purpose": "The organizations that matter, and the people who hold public roles in them, as public sources state them.",
+      "currentTo": true
+    },
+    {
+      "id": "connections",
+      "code": "OS-6",
+      "title": "Where We Connect",
+      "navLabel": "Connections",
+      "purpose": "Problems the subject shares with the readers' own community, what each could usefully offer and learn, and the subject's international participation.",
+      "currentTo": true
+    },
+    {
+      "id": "what-we-dont-know",
+      "code": "OS-7",
+      "title": "Appendix: What We Don't Know",
+      "navLabel": "What We Don't Know",
+      "purpose": "The gaps that matter, challenges heard of but not confirmed, and the open questions about the subject, most important first.",
+      "appendix": true,
+      "currentTo": true
+    }
+  ],
+  "products": [
+    {
+      "id": "one-page-summary",
+      "name": "One-page summary",
+      "purpose": "The orientation on one page, for a reader meeting the subject for the first time."
+    }
+  ],
+  "rules": {
+    "confidenceLevels": [
+      "CL-High",
+      "CL-Medium",
+      "CL-Low",
+      "CL-Unknown"
+    ]
+  }
+}

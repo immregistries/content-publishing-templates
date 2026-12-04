@@ -48,7 +48,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 # What a project uses at build time, with the license and the record of changes.
-CONTENTS = ["tools", "templates", "guidance", "requirements-pptx.txt", "README.md", "LICENSE", "CHANGELOG.md",
+CONTENTS = ["tools", "templates", "types", "guidance", "requirements-pptx.txt", "README.md", "LICENSE", "CHANGELOG.md",
             "VERSION", "process-releases.json"]
 VERSION_FILE = "PROCESS-VERSION.txt"
 SHARED_NAME = "_process"

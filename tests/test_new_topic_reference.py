@@ -53,9 +53,10 @@ def project_text(root: Path) -> dict[str, str]:
 class ProfileFiles(unittest.TestCase):
     def test_profiles_define_the_same_placeholders(self):
         names = {p: sorted(f.name for f in (PROFILES / p / "fragments").iterdir())
-                 for p in ("public", "private", "private-workspace", "workspace")}
+                 for p in ("public", "private", "public-workspace", "private-workspace", "workspace")}
         self.assertEqual(names["public"], names["private"])
         self.assertEqual(names["public"], names["private-workspace"])
+        self.assertEqual(names["public"], names["public-workspace"])
         self.assertEqual(names["public"], names["workspace"])
 
 
@@ -224,7 +225,7 @@ class GenerateTopicReference(unittest.TestCase):
         self.assertEqual("Team Dropbox/Sample/sample-topic", guide["location"])
         self.assertEqual(7, guide["interophubTopic"])
         self.assertNotIn("repository", guide)
-        self.assertNotIn("topicReferenceType", guide)
+        self.assertNotIn("stage", guide)
         self.assertEqual("interophub", guide["hosting"])
         self.assertEqual("interophub", guide["comments"]["mode"])
         self.assertIn("deliberately has no", files["README.md"])
@@ -252,7 +253,44 @@ class GenerateTopicReference(unittest.TestCase):
         self.assertNotEqual(0, built.returncode)
         self.assertIn("version must be a label", built.stderr)
 
-    def test_kept_in_workspace_is_only_for_private_hosted_projects(self):
+    def test_public_project_kept_in_a_workspace(self):
+        target = self.base / "sample-topic"
+        result = create(target, "--visibility", "public", "--kept-in", "workspace", "--hosting", "interophub",
+                        "--hub", "https://example.test/hub", "--location", "Team Dropbox/Sample/sample-topic")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("Created the public Standing Topic Reference", result.stdout)
+        files = project_text(target)
+        self.assertFalse((target / ".git").exists())
+        for name in PRIVATE_ONLY + ["LICENSE", "CODE_OF_CONDUCT.md", ".gitignore", ".github/workflows/validate.yml"]:
+            self.assertNotIn(name, files)
+        self.assertIn("CC BY 4.0", files["LICENSE-CONTENT.md"])
+        for name, text in files.items():
+            for phrase in ["Restricted to readers", "INTERNAL-USE", "github.com/", "github.io"]:
+                self.assertNotIn(phrase, text, f"{name} contains {phrase!r}")
+        guide = json.loads(files["guide.json"])
+        self.assertEqual("public", guide["visibility"])
+        self.assertEqual("workspace", guide["keptIn"])
+        self.assertEqual("interophub", guide["hosting"])
+        self.assertEqual("interophub", guide["comments"]["mode"])
+        self.assertEqual("Content licensed CC BY 4.0", guide["license"])
+        self.assertNotIn("referenceType", guide)
+        self.assertIn("## Public, kept in a workspace without a repository", files["AGENTS.md"])
+        self.assertIn("everything in\n  `content/` is published", files["AGENTS.md"])
+
+        checked = subprocess.run(
+            [sys.executable, str(ROOT / "tools" / "check_content.py"), "--root", str(target),
+             "--include", "LICENSE-CONTENT.md"], capture_output=True, text=True)
+        self.assertEqual(0, checked.returncode, checked.stdout + checked.stderr)
+        built = subprocess.run(
+            [sys.executable, str(ROOT / "tools" / "build_guide.py"), "--root", str(target),
+             "--assembly", "SampleTopic.qmd"], capture_output=True, text=True)
+        self.assertEqual(0, built.returncode, built.stdout + built.stderr)
+        html = (target / "output" / "guide" / "index.html").read_text(encoding="utf-8")
+        self.assertIn("Version v0.1.0", html)
+        self.assertIn("Content licensed CC BY 4.0", html)
+        self.assertNotIn("Restricted to readers", html)
+
+    def test_kept_in_workspace_is_only_for_hosted_projects(self):
         location = ["--location", "Team Dropbox/Sample/sample-topic"]
         cases = [
             (create(self.base / "a", "--visibility", "public", "--kept-in", "workspace", *location), "--hosting"),
@@ -269,7 +307,7 @@ class GenerateTopicReference(unittest.TestCase):
 
 def create_workspace(target: Path, *extra: str) -> subprocess.CompletedProcess:
     return subprocess.run(
-        [sys.executable, str(TOOL), str(target), "--type", "workspace", "--title", "Sample Idea",
+        [sys.executable, str(TOOL), str(target), "--stage", "workspace", "--title", "Sample Idea",
          "--location", "Team Dropbox/Ideas/Sample Idea", *extra],
         capture_output=True, text=True,
     )
@@ -297,7 +335,7 @@ class GenerateWorkspaceTopicReference(unittest.TestCase):
             for phrase in PUBLIC_PHRASES + ["InteropHub topic 7", "git submodule"]:
                 self.assertNotIn(phrase, text, f"{name} contains {phrase!r}")
         guide = json.loads(files["guide.json"])
-        self.assertEqual("workspace", guide["topicReferenceType"])
+        self.assertEqual("workspace", guide["stage"])
         self.assertEqual("Team Dropbox/Ideas/Sample Idea", guide["location"])
         self.assertNotIn("interophubTopic", guide)
         self.assertNotIn("repository", guide)
@@ -339,10 +377,25 @@ class GenerateWorkspaceTopicReference(unittest.TestCase):
         self.assertNotEqual(0, result.returncode)
         self.assertIn("--kept-in", result.stderr)
         result = subprocess.run(
-            [sys.executable, str(TOOL), str(self.base / "sample-idea"), "--type", "workspace",
+            [sys.executable, str(TOOL), str(self.base / "sample-idea"), "--stage", "workspace",
              "--title", "Sample Idea", "--no-git"], capture_output=True, text=True)
         self.assertNotEqual(0, result.returncode)
         self.assertIn("--location", result.stderr)
+
+    def test_type_is_the_old_name_of_stage(self):
+        result = subprocess.run(
+            [sys.executable, str(TOOL), str(self.base / "sample-idea"), "--type", "workspace",
+             "--title", "Sample Idea", "--location", "Team Dropbox/Ideas/Sample Idea", "--no-git"],
+            capture_output=True, text=True)
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("--type is now --stage", result.stdout)
+        self.assertEqual("workspace", json.loads(
+            (self.base / "sample-idea" / "guide.json").read_text(encoding="utf-8"))["stage"])
+        result = subprocess.run(
+            [sys.executable, str(TOOL), str(self.base / "other-idea"), "--type", "workspace",
+             "--stage", "standing", "--title", "Other Idea", "--no-git"], capture_output=True, text=True)
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("give only --stage", result.stderr)
 
     def test_folder_name_that_is_not_an_id_needs_id(self):
         result = create_workspace(self.base / "Sample Idea", "--no-git")

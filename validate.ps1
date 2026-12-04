@@ -11,6 +11,7 @@ $tools = Join-Path $PSScriptRoot 'tools'
     (Join-Path $tools 'build_guide.py') `
     (Join-Path $tools 'import_guide_comments.py') `
     (Join-Path $tools 'new_topic_reference.py') `
+    (Join-Path $tools 'reference_types.py') `
     (Join-Path $tools 'workspace_process.py') `
     (Join-Path $tools 'build_folder.py') `
     (Join-Path $tools 'check_products.py') `
@@ -43,7 +44,7 @@ if ($LASTEXITCODE -ne 0) {
     throw "Fixture reading copy is out of date."
 }
 
-& $python.Source (Join-Path $tools 'check_content.py') --root $PSScriptRoot --include 'guidance/*.md' --include 'templates/*/*.md'
+& $python.Source (Join-Path $tools 'check_content.py') --root $PSScriptRoot --include 'guidance/*.md' --include 'templates/*/*.md' --include 'types/*/*.md'
 if ($LASTEXITCODE -ne 0) {
     throw "Guidance and template content checks failed."
 }
@@ -256,7 +257,7 @@ $workspaceReference = Join-Path $PSScriptRoot 'output/Workspace Test'
 if (Test-Path $workspaceReference) {
     Remove-Item -Recurse -Force $workspaceReference
 }
-& $python.Source (Join-Path $tools 'new_topic_reference.py') $workspaceReference --no-git --type workspace `
+& $python.Source (Join-Path $tools 'new_topic_reference.py') $workspaceReference --no-git --stage workspace `
     --id workspace-test --title 'Workspace Test' --location 'Team Dropbox/Ideas/Workspace Test'
 if ($LASTEXITCODE -ne 0) {
     throw "Creating a Workspace Topic Reference from the skeleton failed."
@@ -272,6 +273,45 @@ if ($LASTEXITCODE -ne 0) {
 }
 if ((Get-Content -LiteralPath (Join-Path $workspaceReference 'output/guide/index.html') -Raw) -notmatch 'Workspace build \d{4}-\d{2}-\d{2}') {
     throw "The Workspace Topic Reference's guide does not show its build date."
+}
+
+$orientation = Join-Path $PSScriptRoot 'output/country-orientation-test'
+if (Test-Path $orientation) {
+    Remove-Item -Recurse -Force $orientation
+}
+& $python.Source (Join-Path $tools 'new_topic_reference.py') $orientation --no-git --visibility public `
+    --kept-in workspace --hosting interophub --hub 'https://example.test/hub' `
+    --reference-type country-orientation --title 'Sampleland: Country Orientation' --topic 9 `
+    --topic-name 'Sampleland' --location 'Team Dropbox/Countries/Sampleland/orientation'
+if ($LASTEXITCODE -ne 0) {
+    throw "Creating a Country Orientation from the skeleton failed."
+}
+& $python.Source (Join-Path $tools 'check_content.py') --root $orientation --include 'LICENSE-CONTENT.md'
+if ($LASTEXITCODE -ne 0) {
+    throw "The Country Orientation's content checks failed."
+}
+& $python.Source (Join-Path $tools 'build_guide.py') --root $orientation --assembly CountryOrientationTest.qmd `
+    --output (Join-Path $orientation 'output/guide/index.html')
+if ($LASTEXITCODE -ne 0) {
+    throw "The Country Orientation's guide build failed."
+}
+$orientationGuide = Get-Content -LiteralPath (Join-Path $orientation 'output/guide/index.html') -Raw
+if ($orientationGuide -notmatch 'guide-document-type">Country Orientation<' -or
+    $orientationGuide -notmatch 'Content licensed CC BY 4.0' -or
+    $orientationGuide -notmatch 'id="connections"' -or
+    $orientationGuide -match 'Restricted to readers') {
+    throw "The Country Orientation's guide is missing its type, license, or sections."
+}
+Add-Content -LiteralPath (Join-Path $orientation 'content/02-health-system.md') -Value "`nA claim (CL-Hi).`n"
+Set-Content -LiteralPath (Join-Path $orientation 'content/50-draft.md') -Value "# Draft`n`nNot ready.`n"
+$savedErrorActionPreference = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+$orientationCheck = & $python.Source (Join-Path $tools 'check_content.py') --root $orientation 2>&1
+$ErrorActionPreference = $savedErrorActionPreference
+if ($LASTEXITCODE -eq 0 -or
+    ($orientationCheck -join "`n") -notmatch "'CL-Hi' is not a confidence level" -or
+    ($orientationCheck -join "`n") -notmatch 'content/50-draft.md: not included in the assembly') {
+    throw "Content checks did not reject an unknown confidence level and an unassembled content file."
 }
 
 & $python.Source -c "import importlib.util, sys; sys.exit(0 if importlib.util.find_spec('pptx') else 1)"

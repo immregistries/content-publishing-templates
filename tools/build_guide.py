@@ -14,10 +14,11 @@ repository URL, an optional document type such as "Topic Reference", and
 optional short labels for the section bar. Pandoc is
 required; Quarto's bundled copy is used when pandoc is not on the PATH.
 
-A Workspace Topic Reference ("topicReferenceType": "workspace") has no Git
-version; the page shows its build date and the "location" where it is kept.
-A private Standing Topic Reference kept in a workspace ("keptIn": "workspace")
-has no Git either; the page shows the "version" label set in guide.json, such
+A Workspace Topic Reference ("stage": "workspace"; before v0.28.0,
+"topicReferenceType": "workspace") has no Git version; the page shows its
+build date and the "location" where it is kept. A Standing Topic Reference
+kept in a workspace ("keptIn": "workspace"), public or private, has no Git
+either; the page shows the "version" label set in guide.json, such
 as v0.1.0, its build date, and its "location".
 
 When content/infographic.yml exists, the primary infographic is drawn from it
@@ -80,6 +81,7 @@ import change_markers  # noqa: E402
 import front_section  # noqa: E402
 import infographic  # noqa: E402
 import process_release  # noqa: E402
+import reference_types  # noqa: E402
 
 
 TEMPLATE_DIR = Path(__file__).resolve().parent.parent / "templates" / "guide"
@@ -240,8 +242,12 @@ def pandoc_command() -> list[str]:
 
 
 def is_workspace(config: dict) -> bool:
-    """A Workspace Topic Reference: no Git or releases; it is identified by its build date."""
-    return config.get("topicReferenceType") == "workspace"
+    """A Workspace Topic Reference: no Git or releases; it is identified by its build date.
+
+    The stage is "stage" in guide.json; projects made before v0.28.0 call it
+    "topicReferenceType".
+    """
+    return (config.get("stage") or config.get("topicReferenceType")) == "workspace"
 
 
 KEPT_IN = {"git", "workspace"}
@@ -250,8 +256,8 @@ KEPT_IN = {"git", "workspace"}
 def kept_in_config(config: dict) -> str:
     """Validate where a Standing project is kept: "git" (the default) or "workspace".
 
-    A project kept in a workspace has no repository, is private, is hosted only
-    in InteropHub, and names its version and location in guide.json.
+    A project kept in a workspace has no repository, is public or private, is
+    hosted only in InteropHub, and names its version and location in guide.json.
     """
     kept_in = config.get("keptIn", "workspace" if is_workspace(config) else "git")
     if kept_in not in KEPT_IN:
@@ -273,7 +279,7 @@ def kept_in_config(config: dict) -> str:
             problems.append("version must be a label such as v0.1.0, set by hand for each upload")
         if problems:
             raise RuntimeError(
-                "guide.json keptIn is 'workspace', for a private Standing Topic Reference kept "
+                "guide.json keptIn is 'workspace', for a Standing Topic Reference kept "
                 "without Git: " + "; ".join(problems) + "."
             )
     return kept_in
@@ -1065,6 +1071,10 @@ def build_manifest(
     document = {"id": document_id(config, title), "title": title}
     if config.get("documentType"):
         document["documentType"] = config["documentType"]
+    if config.get("referenceType"):
+        document["referenceType"] = config["referenceType"]
+        if config.get("referenceTypeVersion") is not None:
+            document["referenceTypeVersion"] = config["referenceTypeVersion"]
     document["status"] = config.get("status", "Draft")
     document["version"] = version
     document["keptIn"] = kept_in
@@ -1196,6 +1206,9 @@ def page(
         f'<p class="aira-topic-summary">{html.escape(subtitle)}</p>' if subtitle else ""
     )
     document_type = config.get("documentType")
+    if document_type == "Topic Reference":
+        # A type other than the general one names the document, such as "Country Orientation".
+        document_type = reference_types.display_name(config) or document_type
     if workspace and document_type == "Topic Reference":
         document_type = "Workspace Topic Reference"
     document_type_html = (

@@ -1,0 +1,1 @@
+copy of the shared public templates and tools, unless a parent folder's _process/ is shared

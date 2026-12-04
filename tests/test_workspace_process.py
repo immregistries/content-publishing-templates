@@ -225,7 +225,7 @@ class SharedCopies(unittest.TestCase):
         self.assertIn("is a Topic Reference", result.stderr)
 
     def create(self, target: Path, *extra: str) -> subprocess.CompletedProcess:
-        return run(str(NEW), str(target), "--type", "workspace", "--title", "Sample Idea",
+        return run(str(NEW), str(target), "--stage", "workspace", "--title", "Sample Idea",
                    "--location", "Team Dropbox/Ideas", "--process-ref", "HEAD", *extra)
 
     def test_projects_share_one_copy(self):

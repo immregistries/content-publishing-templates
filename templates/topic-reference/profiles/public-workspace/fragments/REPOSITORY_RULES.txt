@@ -1,0 +1,17 @@
+## Public, kept in a workspace without a repository
+
+- This Topic Reference is public. Its InteropHub topic is public: anyone with
+  an InteropHub account may read the guide, so everything in `content/` may be
+  read, copied, and passed on by anyone. It is licensed CC BY 4.0; see
+  `LICENSE-CONTENT.md`.
+- It is kept in a shared workspace and deliberately has no Git repository. Do
+  not create one or push it to GitHub. It is published only by uploading its
+  guide to its topic in InteropHub.
+- Canonical source is the Markdown in `content/`, and everything in
+  `content/` is published. Notes, drafts, research, and anything not ready to
+  release, or never to be released, stay in the working folders outside this
+  Topic Reference: list them in `sources/README.md`, and write reviewed,
+  public-safe prose in `content/` only when it is ready.
+- Do not place internal plans, funding or partner proposals, candid
+  assessments of people or organizations, contact details, credentials,
+  personal health information, or local file paths in `content/`.

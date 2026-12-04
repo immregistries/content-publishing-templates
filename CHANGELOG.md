@@ -1,5 +1,50 @@
 # Changelog
 
+## v0.28.0
+
+- **Topic Reference types.** A Topic Reference is the general document type;
+  a Topic Reference type says what one kind of Topic Reference holds and the
+  rules it meets. Each type is a folder in the new `types/`, with `type.json`
+  and `guidance.md`, and is public like the rest of these templates.
+  - `general`, the type of every Topic Reference that names no other.
+  - `country-orientation` (version 1): an orientation to a country, or to an
+    organization with regional, local, or worldwide jurisdiction. Sections
+    OS-1 to OS-6 and the appendix OS-7, What We Don't Know, each with a fixed
+    heading ID and a default title a project may change; confidence levels
+    CL-High to CL-Unknown; a "Current to" date in each section; and a
+    one-page summary product. It must be public.
+  - `guide.json` records the type in `referenceType` and the type version the
+    project meets in `referenceTypeVersion`. The guide shows the type's name,
+    such as "Country Orientation", in place of "Topic Reference", and the build
+    manifest records both.
+  - `check_content.py` checks a project against its type: a missing or
+    unassembled section, an unknown confidence level, an unknown type, or a
+    missing `referenceTypeVersion` fails; `CURRENT_TO_MISSING` and
+    `REFERENCE_TYPE_BEHIND` are warnings.
+  - `new_topic_reference.py --reference-type <id>` creates the type's
+    sections, product briefs, and short section-bar labels.
+- **Public Topic References kept in a shared folder.** A public Standing Topic
+  Reference may now be kept in a shared folder with no repository
+  (`--visibility public --kept-in workspace --hosting interophub`), so its
+  source can sit beside working material that is not ready to release. Its
+  guide is hosted in InteropHub for anyone signed in, and its content is
+  licensed CC BY 4.0. It uses the new `public-workspace` profile.
+- **Everything in `content/` is published.** `check_content.py` fails on a
+  Markdown file in `content/` that the assembly does not include. Keep drafts
+  and material not ready to release in the working folders outside the Topic
+  Reference.
+- **Stage.** Workspace and Standing are now called the stage: `--stage` for
+  `new_topic_reference.py` and `"stage"` in `guide.json`. `--type` and
+  `"topicReferenceType"` still work.
+- `workspace_process.py` copies `types/` into `process/` and `_process/`.
+- To adopt: refresh `process/` or `_process/`, run `check_content.py`, and
+  include or move out any file in `content/` it reports. Projects need no
+  other change; to make an existing Topic Reference a typed one, add
+  `referenceType` and `referenceTypeVersion` to `guide.json` and fix what the
+  check reports.
+
+**Upgrade impact:** content
+
 ## v0.27.0
 
 - **Fix: chapter heading IDs.** A chapter heading with its own ID, such as

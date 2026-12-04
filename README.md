@@ -21,6 +21,7 @@ templates/product/ starting points for content modules, product briefs, and mani
 templates/guide/   web guide template: AIRA Web styles, layout, and comments
 templates/topic-reference/ skeleton for a new Topic Reference project
 templates/powerpoint/ rapid presentation template (AIRA styles) and example slide source
+types/             Topic Reference types, such as the Country Orientation: sections and rules
 tools/             build and validation tools shared by content projects
 tests/             a minimal fixture project used to test the tools
 ```
@@ -42,19 +43,25 @@ python tools/new_topic_reference.py ..\my-topic --visibility public --title "My 
 `--visibility` must match the InteropHub topic. A private Topic Reference also
 needs `--owner`; it is built locally or hosted in InteropHub for people who
 may see the topic, and carries a restricted-use notice, tied to its topic,
-instead of open licenses. A private one may instead be kept in a shared folder with no
-repository (`--kept-in workspace --hosting interophub`); see
+instead of open licenses. A Topic Reference, public or private, may instead be
+kept in a shared folder with no repository (`--kept-in workspace --hosting interophub`)
+and hosted in InteropHub; see
 [Topic References](guidance/TopicReference.md#where-a-standing-topic-reference-is-kept).
 
 For a Workspace, in or beside the folder that holds its working material:
 
 ```powershell
-python tools/new_topic_reference.py "<folder>" --type workspace --id my-topic --title "My Topic" --location "<shared folder path>"
+python tools/new_topic_reference.py "<folder>" --stage workspace --id my-topic --title "My Topic" --location "<shared folder path>"
 ```
 
 Several workspaces in one folder can share one copy of the templates in a
 `_process/` folder above them (`--shared-process`); see
 [Sharing one copy of the templates](guidance/TopicReference.md#sharing-one-copy-of-the-templates).
+
+A Topic Reference of a particular type, such as a Country Orientation, is
+created with `--reference-type <id>`, which adds the type's sections and
+products and records the type in `guide.json`; see
+[Topic Reference types](guidance/TopicReference.md#topic-reference-types).
 
 See [Topic References](guidance/TopicReference.md) for what one contains and
 the steps after the project is created.

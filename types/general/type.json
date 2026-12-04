@@ -1,0 +1,10 @@
+{
+  "id": "general",
+  "name": "Topic Reference",
+  "version": 1,
+  "description": "The current, versioned statement of one topic: its definitions, principles, diagrams, working decisions, and open questions. The type every Topic Reference has unless it names another.",
+  "topicTypes": [],
+  "sections": [],
+  "products": [],
+  "rules": {}
+}
