@@ -250,7 +250,7 @@ class ManifestTests(unittest.TestCase):
     def test_the_manifest_matches_schema_1(self):
         manifest = self.manifest
         self.assertEqual(1, manifest["schema"])
-        self.assertEqual("content-publishing-templates", manifest["generator"])
+        self.assertEqual("topic-reference-kit", manifest["generator"])
         import process_release  # noqa: PLC0415
 
         self.assertEqual(process_release.read_version(), manifest["processVersion"])

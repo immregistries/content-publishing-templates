@@ -214,11 +214,11 @@ def install(target: Path, ref: str | None = None) -> str:
     description = ref if ref == commit_id else f"{ref} ({commit_id[:12]})"
     (target / VERSION_FILE).write_text(
         "Shared templates for a Workspace Topic Reference: a copy, not a Git submodule.\n"
-        f"Source: content-publishing-templates {description}\n"
+        f"Source: topic-reference-kit {description}\n"
         f"Commit: {commit_id}\n"
         f"Installed: {date.today().isoformat()}\n"
         "Do not edit these files. Refresh them with tools/workspace_process.py from a\n"
-        "checkout of content-publishing-templates.\n",
+        "checkout of topic-reference-kit.\n",
         encoding="utf-8",
         newline="\n",
     )
@@ -238,7 +238,7 @@ def describe(process: Path) -> str:
     """Which version a copy of the shared templates is, from its PROCESS-VERSION.txt or VERSION."""
     record = process / VERSION_FILE
     if record.is_file():
-        match = re.search(r"^Source: content-publishing-templates (.+)$", record.read_text(encoding="utf-8"), re.MULTILINE)
+        match = re.search(r"^Source: (?:topic-reference-kit|content-publishing-templates) (.+)$", record.read_text(encoding="utf-8"), re.MULTILINE)
         if match:
             return match.group(1).strip()
     version = process / "VERSION"

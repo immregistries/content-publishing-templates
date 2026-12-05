@@ -91,7 +91,7 @@ WORKSPACE_SKIP = ("_github", "_gitignore")
 PUBLIC_OWNER = "immregistries"
 INTEROPHUB_HUB_URL = "https://informatics.immregistries.org/hub"
 INTEROPHUB_TOPIC_URL = INTEROPHUB_HUB_URL + "/es/topic/{topic}"
-TEMPLATES_URL = "https://github.com/immregistries/content-publishing-templates.git"
+TEMPLATES_URL = "https://github.com/immregistries/topic-reference-kit.git"
 # Printed for every Standing project: publishing needs the author's own token.
 AUTHOR_STEPS = (
     "Publishing needs a personal access token in INTEROPHUB_TOKEN, which only the author can create;\n"

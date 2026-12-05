@@ -1,4 +1,4 @@
-# Content Publishing Templates
+# Topic Reference Kit
 
 Shared, public templates and tools for source-first content projects: documents
 whose authoritative source is Markdown, built into a complete core document and
@@ -8,9 +8,11 @@ This repository is the public counterpart of AIRA's internal content publishing
 process. It holds only what content projects need to build, and it may evolve
 independently of the internal version.
 
-> **Status:** Early and evolving. The templates currently carry AIRA branding.
-> Whether public community projects should keep that branding or diverge is an
-> open decision.
+> **Status:** Early and evolving. The templates carry AIRA branding, and public
+> community projects keep it for now.
+>
+> This repository was named `content-publishing-templates` until v0.30.0.
+> GitHub redirects the old URLs.
 
 ## What is here
 
@@ -72,7 +74,7 @@ the steps after the project is created.
 Add this repository as a Git submodule at `process/`, pinned to a release tag:
 
 ```powershell
-git submodule add https://github.com/immregistries/content-publishing-templates.git process
+git submodule add https://github.com/immregistries/topic-reference-kit.git process
 git -C process checkout v0.3.0
 ```
 

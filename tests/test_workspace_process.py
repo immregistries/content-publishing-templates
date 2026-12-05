@@ -84,6 +84,16 @@ class FindShared(unittest.TestCase):
             self.assertEqual((base / "a" / "_process").resolve(), workspace_process.find_shared(project))
 
 
+class Describe(unittest.TestCase):
+    def test_reads_the_source_line_under_either_repository_name(self):
+        with tempfile.TemporaryDirectory() as temp:
+            process = Path(temp)
+            record = process / workspace_process.VERSION_FILE
+            for name in ["topic-reference-kit", "content-publishing-templates"]:
+                record.write_text(f"Shared templates\nSource: {name} v0.29.0 (504e5e5)\n", encoding="utf-8")
+                self.assertEqual("v0.29.0 (504e5e5)", workspace_process.describe(process))
+
+
 class SkeletonScripts(unittest.TestCase):
     def test_skeleton_scripts_find_the_shared_templates(self):
         for path in [SKELETON / "project" / "build.ps1", SKELETON / "project" / "validate.ps1",

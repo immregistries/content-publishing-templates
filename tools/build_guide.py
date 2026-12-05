@@ -124,7 +124,7 @@ ROW_PATTERN = re.compile(r"<tr\b([^>]*)>(.*?)</tr>", re.DOTALL)
 FIRST_CELL_PATTERN = re.compile(r"<t[dh]\b[^>]*>(.*?)</t[dh]>", re.DOTALL)
 MANIFEST_ID = "guide-build-manifest"
 MANIFEST_SCHEMA = 1
-MANIFEST_GENERATOR = "content-publishing-templates"
+MANIFEST_GENERATOR = "topic-reference-kit"
 # InteropHub ignores a manifest over 64 KB; these limits keep one well under it.
 MANIFEST_MAX_BYTES = 64 * 1024
 MANIFEST_MESSAGE_LIMIT = 300

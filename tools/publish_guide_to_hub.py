@@ -167,7 +167,7 @@ def read_manifest(payload: bytes) -> dict:
     match = MANIFEST_PATTERN.search(payload)
     if not match:
         raise ValueError(
-            "The guide has no build manifest. Build it with content-publishing-templates "
+            "The guide has no build manifest. Build it with topic-reference-kit "
             "v0.21.0 or later; a guide is not published until its manifest is saved."
         )
     if len(match.group(1)) > MAX_MANIFEST_SIZE:

@@ -12,7 +12,7 @@ import mock_hub
 
 ROOT = Path(__file__).resolve().parent.parent
 TOOL = ROOT / "tools" / "publish_guide_to_hub.py"
-MANIFEST = {"schema": 1, "generator": "content-publishing-templates", "processVersion": "v0.21.0",
+MANIFEST = {"schema": 1, "generator": "topic-reference-kit", "processVersion": "v0.21.0",
             "document": {"id": "document", "title": "Guide <one>"}, "checks": {"warnings": []}}
 
 

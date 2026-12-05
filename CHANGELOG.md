@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.30.0
+
+- **Renamed to `topic-reference-kit`.** The repository is now
+  `immregistries/topic-reference-kit`; GitHub redirects the old
+  `content-publishing-templates` URLs, so existing submodules keep working.
+  - Guide build manifests name the generator `topic-reference-kit`.
+  - `PROCESS-VERSION.txt` records `Source: topic-reference-kit ...`;
+    `workspace_process.py` still reads copies that name the old repository.
+  - `new_topic_reference.py` adds the submodule from the new URL, and the
+    profile fragments and README name the new repository.
+  - The README records that public community projects keep AIRA branding for
+    now.
+- To adopt: optionally point a project's submodule at the new URL
+  (`git submodule set-url process https://github.com/immregistries/topic-reference-kit.git`)
+  and update the repository name in its `AGENTS.md` and `README.md`. Refresh
+  `process/` or `_process/` copies to record the new name.
+
+**Upgrade impact:** none
+
 ## v0.29.0
 
 - **Technical Assistance Brief type** (`technical-assistance-brief`,
